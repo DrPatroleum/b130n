@@ -72,6 +72,10 @@ class Prefs(ctx: Context) {
         get() = p.getString("air_error", null)
         set(v) = p.edit().putString("air_error", v).apply()
 
+    var widgetError: String?
+        get() = p.getString("widget_error", null)
+        set(v) = p.edit().putString("widget_error", v).apply()
+
     var lastOk: Long
         get() = p.getLong("last_ok", 0)
         set(v) = p.edit().putLong("last_ok", v).apply()

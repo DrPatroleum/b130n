@@ -129,12 +129,26 @@ private fun Screen() {
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Pogoda IMGW", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("Pogoda IMGW", style = MaterialTheme.typography.headlineSmall)
+                    val version = remember {
+                        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
+                    }
+                    Text("wersja $version", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 TextButton(onClick = { reload++ }, enabled = !loading) { Text(if (loading) "Odświeżam…" else "Odśwież") }
             }
         }
 
         item { MyStation(snap, prefs.stationName, loading) }
+
+        prefs.widgetError?.let { err ->
+            item {
+                Text("Widget nie dał się odświeżyć: $err", color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
 
         item {
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

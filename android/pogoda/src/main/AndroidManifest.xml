@@ -56,5 +56,12 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info_large" />
         </receiver>
+        <receiver
+            android:name=".PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

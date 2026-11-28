@@ -192,6 +192,15 @@ abstract class BaseWidget : AppWidgetProvider() {
     }
 }
 
+/** Po aktualizacji apki: od razu przerysuj widgety nowym układem (część launcherów sama tego nie robi). */
+class PackageReplacedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        Widgets.renderAll(context, Repo.cached(context))
+        Widgets.refreshAsync(context, goAsync())
+    }
+}
+
 /** Główny widget: sam dopasowuje układ do rozmiaru (niski bez wykresu, wysoki z wykresem). */
 class PogodaWidget : BaseWidget()
 
@@ -304,7 +313,18 @@ object Widgets {
         }
     }
 
+    /** Przerysowuje wszystkie widgety. Błąd zapisuje, żeby apka mogła go pokazać, zamiast po cichu zostawić stary widok. */
     fun renderAll(context: Context, s: Snapshot, loading: Boolean = false) {
+        val p = Prefs(context)
+        try {
+            renderAllUnsafe(context, s, loading)
+            p.widgetError = null
+        } catch (e: Exception) {
+            p.widgetError = "${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
+    private fun renderAllUnsafe(context: Context, s: Snapshot, loading: Boolean) {
         val mgr = AppWidgetManager.getInstance(context)
         val label = stationLabel(s, Prefs(context).stationName)
         val wx = wxOf(context, s)
