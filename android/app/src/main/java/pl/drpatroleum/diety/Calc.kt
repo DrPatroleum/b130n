@@ -66,15 +66,13 @@ data class Result(
     val extras: List<Line>,
     /** Kilometrówka w PLN, osobno, bo przy delegacji zagranicznej waluta jest inna. */
     val mileage: Line?,
-    val payoutPercent: Int = 100,
 ) {
     val dietFull: Double get() = fullDays * dietRate
     val dietPartial: Double get() = partialFraction * dietRate
     val diet: Double get() = dietFull + dietPartial
     val mealsDeduction: Double get() = meals.sumOf { it.amount }
     val dietAfterMeals: Double get() = max(0.0, diet - mealsDeduction)
-    val dietPaid: Double get() = dietAfterMeals * payoutPercent / 100.0
-    val total: Double get() = dietPaid + extras.sumOf { it.amount }
+    val total: Double get() = dietAfterMeals + extras.sumOf { it.amount }
 }
 
 private fun fractionLabel(f: Double): String = when (f) {
@@ -163,7 +161,6 @@ fun foreign(
     toAirport: Boolean = false,
     fromAirport: Boolean = false,
     mileage: Mileage? = null,
-    payoutPercent: Int = 100,
 ): Result {
     val rate = country.diet.toDouble()
     val cur = country.currency
@@ -193,7 +190,6 @@ fun foreign(
         meals = mealLines,
         extras = extras,
         mileage = mileage?.let { Line("Kilometrówka: ${fmtKm(it.km)} km × ${fmt(it.vehicle.ratePerKm)} zł", it.amount) },
-        payoutPercent = payoutPercent,
     )
 }
 

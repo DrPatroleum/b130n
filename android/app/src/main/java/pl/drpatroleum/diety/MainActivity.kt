@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,7 +34,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -193,7 +191,6 @@ fun ForeignScreen() {
     var carOn by rememberSaveable { mutableStateOf(false) }
     var km by rememberSaveable { mutableStateOf("") }
     var vehicle by rememberSaveable { mutableStateOf(Vehicle.CAR_BIG.ordinal) }
-    var payout by rememberSaveable { mutableStateOf(100) }
 
     val country = COUNTRIES.firstOrNull { it.name == countryName } ?: COUNTRIES.first()
     val startDt = fromEpoch(start)
@@ -222,16 +219,6 @@ fun ForeignScreen() {
         CheckRow("Dojazd z dworca / lotniska", fromAirport) { fromAirport = it }
         MileageSection(carOn, { carOn = it }, km, { km = it }, vehicle, { vehicle = it })
 
-        SectionTitle("Należność (% diety)")
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            listOf(0, 25, 50, 75, 100).forEach { p ->
-                FilterChip(selected = payout == p, onClick = { payout = p }, label = { Text("$p%") })
-            }
-        }
-
         Spacer(Modifier.height(8.dp))
         if (length.totalMinutes <= 0) {
             ErrorCard("Powrót musi być później niż wyjazd.")
@@ -245,7 +232,6 @@ fun ForeignScreen() {
                 toAirport = toAirport,
                 fromAirport = fromAirport,
                 mileage = if (carOn) Mileage(km.toDoubleOrZero(), Vehicle.entries[vehicle]) else null,
-                payoutPercent = payout,
             )
             ResultCard(result, header = "Delegacja ${country.locative}")
         }
@@ -470,9 +456,6 @@ fun ResultCard(r: Result, header: String) {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 r.meals.forEach { AmountRow(it.label, -it.amount, c) }
                 AmountRow("Dieta po odjęciu posiłków", r.dietAfterMeals, c, bold = true)
-            }
-            if (r.payoutPercent != 100) {
-                AmountRow("Należność ${r.payoutPercent}%", r.dietPaid, c, bold = true)
             }
             if (r.extras.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))

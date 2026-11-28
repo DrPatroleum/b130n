@@ -72,10 +72,6 @@ class CalcTest {
         assertEquals(445.0, r.mileage!!.amount, 0.001)
     }
 
-    @Test fun payoutPercent() {
-        assertEquals(49.0, foreign(len(24), de, payoutPercent = 50).let { it.dietPaid * 2 }, 0.001)
-    }
-
     @Test fun ratesTableComplete() {
         assertEquals(116, COUNTRIES.size)
         assertEquals(COUNTRIES.size, COUNTRIES.map { it.name }.toSet().size)
