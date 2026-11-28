@@ -169,7 +169,7 @@ class ExtrasTest {
         assertEquals("spada", Trends.pressureWord(-2.2))
         assertEquals("stałe", Trends.pressureWord(0.4))
         assertEquals("szybko rośnie", Trends.pressureWord(4.0))
-        assertEquals("bardzo szybko spada", Trends.pressureWord(-7.0))
+        assertEquals("gwałtownie spada", Trends.pressureWord(-7.0))
         assertNull(Trends.pressure3h(hist(12 to 40.0, 13 to 39.0)))              // za krótka historia
     }
 

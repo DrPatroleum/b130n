@@ -278,15 +278,16 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
                     Feels.text(s).takeIf { it.isNotBlank() }?.let { Text(it, fontWeight = FontWeight.Medium) }
                 }
             }
-            Text(Fmt.windWords(s?.windMs, s?.windDir) + (s?.windMs?.let { ", ${(it * 3.6).roundToInt()} km/h" } ?: ""))
+            Spacer(Modifier.height(4.dp))
+            Bullet(R.drawable.b_wind, Fmt.windWords(s?.windMs, s?.windDir) + (s?.windMs?.let { ", ${(it * 3.6).roundToInt()} km/h" } ?: ""))
             val trend = Trends.pressure3h(snap.history)?.let { d ->
                 val signed = String.format(java.util.Locale("pl", "PL"), "%+.1f", d).replace("-", "−")
                 ", ${Trends.pressureWord(d)} ($signed hPa w 3 h)"
             } ?: ""
-            Text(Fmt.pressureWords(s?.pressure) + (s?.pressure?.let { ", ${it.roundToInt()} hPa" } ?: "") + trend)
-            Text(Fmt.humidityWords(s?.humidity))
-            Text(Fmt.rainWords(s?.rain))
-            Trends.vsYesterday(snap.history)?.let { Text(Trends.yesterdayText(it), fontWeight = FontWeight.Medium) }
+            Bullet(R.drawable.b_pressure, Fmt.pressureWords(s?.pressure) + (s?.pressure?.let { ", ${it.roundToInt()} hPa" } ?: "") + trend)
+            Bullet(R.drawable.b_humidity, Fmt.humidityWords(s?.humidity))
+            Bullet(R.drawable.b_rain, Fmt.rainWords(s?.rain))
+            Trends.vsYesterday(snap.history)?.let { Bullet(R.drawable.b_history, Trends.yesterdayText(it)) }
             SunInfo(Widgets.sunCoord(ctx, snap))
             val status = when {
                 loading -> "odświeżam…"
@@ -295,7 +296,7 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
                 else -> ""
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            airText(snap.air).takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            airText(snap.air).takeIf { it.isNotBlank() }?.let { Bullet(R.drawable.b_air, it) }
             if (snap.air == null) {
                 val why = snap.airError ?: "brak stacji GIOŚ z indeksem w promieniu 30 km"
                 Text("Jakość powietrza: brak danych ($why).",
@@ -303,10 +304,23 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
             }
             PolandNow.extremes(snap.all)?.let { (c, w) ->
                 Text("Polska teraz", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
-                Text("↓ ${Fmt.temp(c.temp)}  ${c.station}", style = MaterialTheme.typography.bodyMedium)
-                Text("↑ ${Fmt.temp(w.temp)}  ${w.station}", style = MaterialTheme.typography.bodyMedium)
+                Bullet(R.drawable.b_cold, "${Fmt.temp(c.temp)}  ${c.station}")
+                Bullet(R.drawable.b_warm, "${Fmt.temp(w.temp)}  ${w.station}")
             }
         }
+    }
+}
+
+/** Linijka z kolorową ikonką na początku (wypunktowanie). */
+@Composable
+private fun Bullet(icon: Int, text: String) {
+    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.padding(top = 2.dp, end = 10.dp).width(20.dp).height(20.dp),
+        )
+        Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -316,10 +330,8 @@ private fun SunInfo(c: Coord) {
     val today = java.time.LocalDate.now(WARSAW)
     val t = SunCalc.times(today, c.lat, c.lon) ?: return
     val y = SunCalc.times(today.minusDays(1), c.lat, c.lon)
-    Text(
-        "wschód ${t.rise.format(HM)} · zachód ${t.set.format(HM)}",
-        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp),
-    )
+    Spacer(Modifier.height(6.dp))
+    Bullet(R.drawable.b_sunrise, "wschód ${t.rise.format(HM)} · zachód ${t.set.format(HM)}")
     val diff = y?.let { t.dayLength.toMinutes() - it.dayLength.toMinutes() }
     val diffText = when {
         diff == null -> ""
@@ -327,12 +339,11 @@ private fun SunInfo(c: Coord) {
         diff > 0 -> ", o $diff min dłużej niż wczoraj"
         else -> ", o ${-diff} min krócej niż wczoraj"
     }
-    Text("dzień trwa ${SunCalc.duration(t.dayLength)}$diffText", style = MaterialTheme.typography.bodyMedium)
+    Bullet(R.drawable.b_day, "dzień trwa ${SunCalc.duration(t.dayLength)}$diffText")
     val now = java.time.ZonedDateTime.now(WARSAW)
     SunCalc.next(now, c.lat, c.lon)?.let { (isSunset, at) ->
         val left = SunCalc.duration(java.time.Duration.between(now, at))
-        Text(if (isSunset) "do zachodu $left" else "do wschodu $left",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Bullet(R.drawable.b_timer, if (isSunset) "do zachodu $left" else "do wschodu $left")
     }
 }
 

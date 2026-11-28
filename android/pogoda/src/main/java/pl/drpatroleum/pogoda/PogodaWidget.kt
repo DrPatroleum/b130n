@@ -353,7 +353,6 @@ object Widgets {
         }
         val v = RemoteViews(context.packageName, layout)
         v.setImageViewResource(R.id.icon, iconRes(wx))
-        v.setTextViewText(R.id.station, "$label · ${status(s, loading).removePrefix("pomiar ")}")
         v.setTextViewText(R.id.temp, Fmt.temp(syn?.temp))
         setOptional(v, R.id.feels, Feels.text(syn))
         v.setTextViewText(R.id.wind, Fmt.windWords(syn?.windMs, syn?.windDir))

@@ -56,7 +56,7 @@ Słowne opisy na widgecie:
   wysokie (< 1035), bardzo wysokie.
 
 Trendy i Słońce:
-- tendencja ciśnienia z ostatnich 3 godzin (stałe, rośnie/spada, szybko, bardzo szybko; progi 1, 3,5 i 6 hPa)
+- tendencja ciśnienia z ostatnich 3 godzin (stałe, rośnie/spada, szybko, gwałtownie; progi 1, 3,5 i 6 hPa)
   na widgecie przy ciśnieniu, w apce także z liczbą,
 - porównanie temperatury z wczoraj o tej samej porze (apka),
 - wschód i zachód Słońca, długość dnia i jej zmiana względem wczoraj (apka); na widgecie odliczanie do

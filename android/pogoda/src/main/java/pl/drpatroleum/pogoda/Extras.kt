@@ -329,13 +329,13 @@ object Trends {
 
     /** Tendencja ciśnienia słownie (progi jak w meteorologii: zmiana w ciągu 3 godzin). */
     fun pressureWord(d: Double): String = when {
-        d >= 6.0 -> "bardzo szybko rośnie"
+        d >= 6.0 -> "gwałtownie rośnie"
         d >= 3.5 -> "szybko rośnie"
         d >= 1.0 -> "rośnie"
         d > -1.0 -> "stałe"
         d > -3.5 -> "spada"
         d > -6.0 -> "szybko spada"
-        else -> "bardzo szybko spada"
+        else -> "gwałtownie spada"
     }
 
     fun yesterdayText(d: Double): String {
