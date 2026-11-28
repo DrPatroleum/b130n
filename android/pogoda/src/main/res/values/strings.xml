@@ -2,9 +2,5 @@
     <string name="app_name">Pogoda IMGW</string>
     <string name="widget_name">Pogoda IMGW</string>
     <string name="widget_description">Zegar z datą i pogoda z najbliższej stacji IMGW</string>
-    <string name="widget_small_name">Pogoda IMGW (mały)</string>
-    <string name="widget_small_description">Zegar, data i temperatura</string>
-    <string name="widget_large_name">Pogoda IMGW (duży)</string>
-    <string name="widget_large_description">Zegar, pogoda i wykres temperatury z ostatniej doby</string>
     <string name="refresh">Odśwież</string>
 </resources>

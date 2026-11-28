@@ -129,6 +129,11 @@ object Fmt {
         "z północy", "z północnego wschodu", "ze wschodu", "z południowego wschodu",
         "z południa", "z południowego zachodu", "z zachodu", "z północnego zachodu",
     )
+    /** Krótsze kierunki pośrednie, do ciasnego widgetu. */
+    private val fromDirsShort = listOf(
+        "z północy", "z płn.-wsch.", "ze wschodu", "z płd.-wsch.",
+        "z południa", "z płd.-zach.", "z zachodu", "z płn.-zach.",
+    )
     private val hm = DateTimeFormatter.ofPattern("HH:mm")
 
     fun temp(t: Double?): String = t?.let { String.format(PL, "%.1f°C", it).replace("-", "−") } ?: "–"
@@ -163,12 +168,12 @@ object Fmt {
     }
 
     /** Słownie, do widgetu: "łagodny wiatr ze wschodu". */
-    fun windWords(ms: Double?, deg: Int?): String {
+    fun windWords(ms: Double?, deg: Int?, short: Boolean = false): String {
         if (ms == null) return "brak danych o wietrze"
         val kmh = ms * 3.6
         val strength = windStrength(kmh)
         if (kmh < 1 || deg == null) return strength
-        return "$strength ${fromDirs[dirIndex(deg)]}"
+        return "$strength ${(if (short) fromDirsShort else fromDirs)[dirIndex(deg)]}"
     }
 
     /** Ciśnienie (zredukowane do poziomu morza) słownie. Średnio to ok. 1013 hPa. */

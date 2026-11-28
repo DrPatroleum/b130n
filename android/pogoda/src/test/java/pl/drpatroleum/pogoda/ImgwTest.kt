@@ -78,6 +78,8 @@ class ImgwTest {
         assertEquals("bezwietrznie", Fmt.windWords(0.0, 0))
         assertEquals("wichura z zachodu", Fmt.windWords(20.0, 270))
         assertEquals("umiarkowany wiatr", Fmt.windWords(7.0, null))
+        assertEquals("silny wiatr z płn.-zach.", Fmt.windWords(12.0, 315, short = true))
+        assertEquals("łagodny wiatr ze wschodu", Fmt.windWords(14.0 / 3.6, 90, short = true))
     }
 
     @Test fun pressureInWords() {

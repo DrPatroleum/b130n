@@ -8,20 +8,12 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
-import java.time.Instant
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import kotlin.concurrent.thread
 
 /** Wszystko, co pokazują widgety i apka. */
@@ -160,10 +152,9 @@ object Repo {
     fun nowSec() = System.currentTimeMillis() / 1000
 }
 
-// ================================================================ widgety
+// ================================================================ widget 4×2
 
-/** Wspólna logika wszystkich rozmiarów widgetu. */
-abstract class BaseWidget : AppWidgetProvider() {
+class PogodaWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         Widgets.refreshAsync(context, goAsync())
@@ -178,9 +169,7 @@ abstract class BaseWidget : AppWidgetProvider() {
     }
 
     override fun onDisabled(context: Context) {
-        if (!Widgets.anyInstalled(context)) {
-            context.getSystemService(AlarmManager::class.java)?.cancel(Widgets.refreshIntent(context))
-        }
+        context.getSystemService(AlarmManager::class.java)?.cancel(Widgets.refreshIntent(context))
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -192,7 +181,7 @@ abstract class BaseWidget : AppWidgetProvider() {
     }
 }
 
-/** Po aktualizacji apki: od razu przerysuj widgety nowym układem (część launcherów sama tego nie robi). */
+/** Po aktualizacji apki: od razu przerysuj widget nowym układem (część launcherów sama tego nie robi). */
 class PackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
@@ -201,28 +190,13 @@ class PackageReplacedReceiver : BroadcastReceiver() {
     }
 }
 
-/** Główny widget: sam dopasowuje układ do rozmiaru (niski bez wykresu, wysoki z wykresem). */
-class PogodaWidget : BaseWidget()
-
-/** Mały, 2×1: ikona, temperatura, godzina. */
-class PogodaWidgetSmall : BaseWidget()
-
-/** Duży: ten sam widget co główny, domyślnie wysoki (z wykresem). */
-class PogodaWidgetLarge : BaseWidget()
-
 object Widgets {
     const val ACTION_REFRESH = "pl.drpatroleum.pogoda.REFRESH"
-    private val hm = DateTimeFormatter.ofPattern("HH:mm").withZone(WARSAW)
 
-    /** Progi wysokości (dp): niżej mniejsze napisy, od MID większe, od TALL dochodzi wykres. */
-    private const val MID_DP = 215f
-    private const val TALL_DP = 330f
+    private fun ids(ctx: Context): IntArray =
+        AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, PogodaWidget::class.java))
 
-    private fun ids(ctx: Context, cls: Class<*>): IntArray =
-        AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, cls))
-
-    fun anyInstalled(ctx: Context) = listOf(PogodaWidget::class.java, PogodaWidgetSmall::class.java, PogodaWidgetLarge::class.java)
-        .any { ids(ctx, it).isNotEmpty() }
+    fun anyInstalled(ctx: Context) = ids(ctx).isNotEmpty()
 
     fun refreshAsync(context: Context, pending: BroadcastReceiver.PendingResult? = null) {
         val app = context.applicationContext
@@ -248,30 +222,16 @@ object Widgets {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** Następne odświeżenie o xx:20 albo za 20 minut, jeśli nowego pomiaru jeszcze nie ma. */
+    /** Następne odświeżenie o xx:20 (albo za 20 minut, jeśli nowego pomiaru jeszcze nie ma) lub przy wschodzie/zachodzie. */
     fun scheduleNext(context: Context, s: Snapshot) {
         if (!anyInstalled(context)) return
         val measured = if (s.error == null) s.synop?.localTime() else null
         val now = ZonedDateTime.now(WARSAW)
         var at = nextRefresh(now, measured)
-        // przy wschodzie i zachodzie odświeżamy widget, żeby odliczanie przeszło na kolejne zdarzenie
         val c = sunCoord(context, s)
         SunCalc.next(now, c.lat, c.lon)?.second?.plusSeconds(30)?.let { if (it.isBefore(at)) at = it }
         context.getSystemService(AlarmManager::class.java)
             ?.set(AlarmManager.RTC, at.toInstant().toEpochMilli(), refreshIntent(context))
-    }
-
-    private fun status(s: Snapshot, loading: Boolean): String = when {
-        loading -> "odświeżam…"
-        s.error != null && s.lastOk > 0 -> "brak sieci, dane z ${hm.format(Instant.ofEpochMilli(s.lastOk))}"
-        s.error != null -> s.error
-        s.synop != null -> Fmt.measured(s.synop)
-        else -> ""
-    }
-
-    private fun stationLabel(s: Snapshot, fallback: String): String {
-        val name = s.synop?.station?.ifBlank { null } ?: fallback
-        return s.distanceKm?.let { "$name · ${it.toInt()} km" } ?: name
     }
 
     fun iconRes(wx: Wx): Int = when (wx) {
@@ -292,91 +252,49 @@ object Widgets {
         return s.coord ?: Coord(Gios.HOME_LAT, Gios.HOME_LON)
     }
 
+    /** Ta sama ikona w widgecie i w apce: liczona z tego samego pomiaru i tej samej pory dnia. */
     fun wxOf(context: Context, s: Snapshot): Wx {
         val c = sunCoord(context, s)
         return Wx.of(s.synop, Sun.isDay(ZonedDateTime.now(WARSAW), c.lat, c.lon))
     }
 
-    /** "ciśnienie bardzo wysokie, spada" (tendencja z ostatnich 3 godzin, jeśli jest historia). */
+    /** "ciśnienie bardzo wysokie, spada". Na widgecie bez "stałe", żeby oszczędzić miejsce. */
     fun pressureWithTrend(s: Snapshot): String {
         val base = Fmt.pressureWords(s.synop?.pressure)
         val d = Trends.pressure3h(s.history) ?: return base
+        if (kotlin.math.abs(d) < 1.0) return base
         return "$base, ${Trends.pressureWord(d)}"
     }
 
-    private fun setOptional(v: RemoteViews, id: Int, text: String?) {
-        if (text.isNullOrBlank()) {
-            v.setViewVisibility(id, View.GONE)
-        } else {
-            v.setTextViewText(id, text)
-            v.setViewVisibility(id, View.VISIBLE)
-        }
-    }
-
-    /** Przerysowuje wszystkie widgety. Błąd zapisuje, żeby apka mogła go pokazać, zamiast po cichu zostawić stary widok. */
+    /** Przerysowuje widget. Błąd zapisuje, żeby apka mogła go pokazać, zamiast po cichu zostawić stary widok. */
     fun renderAll(context: Context, s: Snapshot, loading: Boolean = false) {
         val p = Prefs(context)
         try {
-            renderAllUnsafe(context, s, loading)
+            val ids = ids(context)
+            if (ids.isNotEmpty()) AppWidgetManager.getInstance(context).updateAppWidget(ids, build(context, s))
             p.widgetError = null
         } catch (e: Exception) {
             p.widgetError = "${e.javaClass.simpleName}: ${e.message}"
         }
     }
 
-    private fun renderAllUnsafe(context: Context, s: Snapshot, loading: Boolean) {
-        val mgr = AppWidgetManager.getInstance(context)
-        val label = stationLabel(s, Prefs(context).stationName)
-        val wx = wxOf(context, s)
-
-        ids(context, PogodaWidgetSmall::class.java).takeIf { it.isNotEmpty() }?.let { ids ->
-            val v = RemoteViews(context.packageName, R.layout.widget_small)
-            v.setImageViewResource(R.id.icon, iconRes(wx))
-            v.setTextViewText(R.id.station, label)
-            v.setTextViewText(R.id.temp, Fmt.temp(s.synop?.temp))
-            setOptional(v, R.id.feels, Feels.text(s.synop))
-            v.setOnClickPendingIntent(R.id.root, openIntent(context))
-            mgr.updateAppWidget(ids, v)
-        }
-
-        val short by lazy { build(context, s, loading, label, wx, Mode.SHORT) }
-        val mid by lazy { build(context, s, loading, label, wx, Mode.MID) }
-        val tall by lazy { build(context, s, loading, label, wx, Mode.TALL) }
-        for (cls in listOf(PogodaWidget::class.java, PogodaWidgetLarge::class.java)) {
-            for (id in ids(context, cls)) {
-                if (Build.VERSION.SDK_INT >= 31) {
-                    // launcher sam wybiera układ pasujący do aktualnego rozmiaru widgetu
-                    mgr.updateAppWidget(id, RemoteViews(mapOf(
-                        SizeF(180f, 90f) to short, SizeF(180f, MID_DP) to mid, SizeF(180f, TALL_DP) to tall,
-                    )))
-                } else {
-                    val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-                    mgr.updateAppWidget(id, when {
-                        h >= TALL_DP -> tall
-                        h >= MID_DP -> mid
-                        else -> short
-                    })
-                }
-            }
-        }
-    }
-
-    private enum class Mode { SHORT, MID, TALL }
-
-    private fun build(context: Context, s: Snapshot, loading: Boolean, label: String, wx: Wx, mode: Mode): RemoteViews {
-        val tall = mode == Mode.TALL
+    private fun build(context: Context, s: Snapshot): RemoteViews {
         val syn = s.synop
-        val layout = when (mode) {
-            Mode.SHORT -> R.layout.widget_short
-            Mode.MID -> R.layout.widget
-            Mode.TALL -> R.layout.widget_large
-        }
-        val v = RemoteViews(context.packageName, layout)
-        v.setImageViewResource(R.id.icon, iconRes(wx))
+        val v = RemoteViews(context.packageName, R.layout.widget)
+        v.setImageViewResource(R.id.icon, iconRes(wxOf(context, s)))
         v.setTextViewText(R.id.temp, Fmt.temp(syn?.temp))
-        setOptional(v, R.id.feels, Feels.text(syn))
-        v.setTextViewText(R.id.wind, Fmt.windWords(syn?.windMs, syn?.windDir))
+        val feels = Feels.text(syn)
+        if (feels.isBlank()) {
+            v.setViewVisibility(R.id.feels, View.GONE)
+        } else {
+            v.setTextViewText(R.id.feels, feels)
+            v.setViewVisibility(R.id.feels, View.VISIBLE)
+        }
+        v.setTextViewText(R.id.wind, Fmt.windWords(syn?.windMs, syn?.windDir, short = true))
         v.setTextViewText(R.id.pressure, pressureWithTrend(s))
+        v.setTextViewText(R.id.humidity, Fmt.humidityWords(syn?.humidity))
+        v.setTextViewText(R.id.rain, Fmt.rainWords(syn?.rain))
+
         val c = sunCoord(context, s)
         val ev = SunCalc.next(ZonedDateTime.now(WARSAW), c.lat, c.lon)
         if (ev != null) {
@@ -389,55 +307,9 @@ object Widgets {
         } else {
             v.setViewVisibility(R.id.sun, View.GONE)
         }
-        v.setTextViewText(R.id.humidity, Fmt.humidityWords(syn?.humidity))
-        v.setTextViewText(R.id.rain, Fmt.rainWords(syn?.rain))
-        if (tall) {
-            val bmp = chartBitmap(context, History.last(s.history, 24, Repo.nowSec()))
-            if (bmp != null) {
-                v.setImageViewBitmap(R.id.chart, bmp)
-                v.setViewVisibility(R.id.chart, View.VISIBLE)
-                v.setViewVisibility(R.id.chart_empty, View.GONE)
-            } else {
-                v.setViewVisibility(R.id.chart, View.GONE)
-                v.setViewVisibility(R.id.chart_empty, View.VISIBLE)
-            }
-        }
+
         v.setOnClickPendingIntent(R.id.root, openIntent(context))
         v.setOnClickPendingIntent(R.id.icon, refreshIntent(context))
         return v
-    }
-
-    /** Prosty wykres temperatury z ostatniej doby jako obrazek do widgetu. */
-    private fun chartBitmap(context: Context, pts: List<HistPoint>): Bitmap? {
-        val data = pts.filter { it.temp != null }
-        if (data.size < 2) return null
-        val w = 640
-        val h = 170
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val lineColor = context.getColor(R.color.widget_accent)
-        val textColor = context.getColor(R.color.widget_text_secondary)
-        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lineColor; strokeWidth = 5f; style = Paint.Style.STROKE }
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor; textSize = 24f }
-        val min = data.minOf { it.temp!! }
-        val max = data.maxOf { it.temp!! }
-        val span = (max - min).coerceAtLeast(1.0)
-        val t0 = data.first().t
-        val t1 = data.last().t
-        val top = 28f
-        val bottom = h - 30f
-        val left = 78f
-        val right = w - 8f
-        fun x(t: Long) = left + (right - left) * ((t - t0).toFloat() / (t1 - t0).coerceAtLeast(1))
-        fun y(v: Double) = (bottom - (bottom - top) * ((v - min) / span)).toFloat()
-        val path = Path()
-        data.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(p.t), y(p.temp!!)) else path.lineTo(x(p.t), y(p.temp!!)) }
-        c.drawPath(path, line)
-        c.drawText(Fmt.temp(max), 0f, top + 8f, text)
-        c.drawText(Fmt.temp(min), 0f, bottom + 4f, text)
-        c.drawText(hm.format(Instant.ofEpochSecond(t0)), left, h - 2f, text)
-        val end = hm.format(Instant.ofEpochSecond(t1))
-        c.drawText(end, right - text.measureText(end), h - 2f, text)
-        return bmp
     }
 }

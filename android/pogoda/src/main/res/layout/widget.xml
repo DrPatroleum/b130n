@@ -1,14 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Widget 4×2. Górny wiersz: zegar, a obok dzień, data i odliczanie do wschodu/zachodu.
+     Dolny wiersz: ikona i temperatura, a obok opisy pogody. Odstępy rozkładają się równo. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingTop="12dp"
-    android:paddingEnd="14dp"
-    android:paddingBottom="14dp">
+    android:paddingStart="14dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="10dp">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -24,23 +31,16 @@
             android:format24Hour="HH:mm"
             android:includeFontPadding="false"
             android:textColor="@color/widget_text"
-            android:textSize="70sp" />
+            android:textSize="54sp" />
 
+        <!-- prawa kolumna ma stałą szerokość (waga), więc tykające odliczanie niczego nie przesuwa -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:gravity="end"
             android:orientation="vertical">
-
-            <!-- ikona pogody; dotknięcie odświeża dane -->
-            <ImageView
-                android:id="@+id/icon"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:contentDescription="@string/refresh"
-                android:src="@drawable/wx_day" />
 
             <TextClock
                 android:id="@+id/day"
@@ -48,10 +48,9 @@
                 android:layout_height="wrap_content"
                 android:format12Hour="EEEE"
                 android:format24Hour="EEEE"
-                android:gravity="end"
                 android:maxLines="1"
                 android:textColor="@color/widget_text"
-                android:textSize="17sp" />
+                android:textSize="16sp" />
 
             <TextClock
                 android:id="@+id/date"
@@ -59,23 +58,19 @@
                 android:layout_height="wrap_content"
                 android:format12Hour="d MMMM yyyy"
                 android:format24Hour="d MMMM yyyy"
-                android:gravity="end"
-                android:maxLines="2"
+                android:maxLines="1"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="14sp" />
+                android:textSize="13sp" />
 
-            <!-- odliczanie do wschodu albo zachodu Słońca; liczy samo, co sekundę.
-                 Wyrównane do prawej i z cyframi o stałej szerokości, więc nic obok się nie przesuwa. -->
             <Chronometer
                 android:id="@+id/sun"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="2dp"
                 android:countDown="true"
                 android:drawableStart="@drawable/b_sunrise"
-                android:drawablePadding="5dp"
+                android:drawablePadding="4dp"
                 android:fontFeatureSettings="tnum"
-                android:gravity="end"
                 android:maxLines="1"
                 android:textColor="@color/widget_sun"
                 android:textSize="13sp" />
@@ -94,9 +89,18 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <!-- ikona pogody; dotknięcie odświeża dane -->
+        <ImageView
+            android:id="@+id/icon"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:contentDescription="@string/refresh"
+            android:src="@drawable/wx_day" />
+
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
             android:orientation="vertical">
 
             <TextView
@@ -105,28 +109,25 @@
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="−2,6°C"
+                android:text="−2,7°C"
                 android:textColor="@color/widget_text"
-                android:textSize="42sp" />
+                android:textSize="32sp" />
 
             <TextView
                 android:id="@+id/feels"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
                 android:maxLines="1"
-                android:text="odczuwalna −7°C"
+                android:text="odczuwalna −8°C"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="15sp"
+                android:textSize="12sp"
                 android:visibility="gone" />
-
-
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -134,38 +135,31 @@
                 android:id="@+id/wind"
                 style="@style/WidgetValueText"
                 android:drawableStart="@drawable/b_wind"
-                android:drawablePadding="6dp"
-                android:layout_marginBottom="2dp"
+                android:drawablePadding="5dp"
                 android:maxLines="2"
-                android:text="łagodny wiatr ze wschodu"
-                android:textSize="14sp" />
+                android:text="łagodny wiatr ze wschodu" />
+
             <TextView
                 android:id="@+id/pressure"
                 style="@style/WidgetValueText"
                 android:drawableStart="@drawable/b_pressure"
-                android:drawablePadding="6dp"
-                android:layout_marginBottom="2dp"
+                android:drawablePadding="5dp"
                 android:maxLines="2"
-                android:text="ciśnienie bardzo wysokie"
-                android:textSize="14sp" />
+                android:text="ciśnienie bardzo wysokie" />
+
             <TextView
                 android:id="@+id/humidity"
                 style="@style/WidgetValueText"
                 android:drawableStart="@drawable/b_humidity"
-                android:drawablePadding="6dp"
-                android:layout_marginBottom="2dp"
-                android:maxLines="1"
-                android:text="wilgotność 68%"
-                android:textSize="14sp" />
+                android:drawablePadding="5dp"
+                android:text="wilgotność 62%" />
+
             <TextView
                 android:id="@+id/rain"
                 style="@style/WidgetValueText"
                 android:drawableStart="@drawable/b_rain"
-                android:drawablePadding="6dp"
-                android:layout_marginBottom="2dp"
-                android:maxLines="1"
-                android:text="bez opadów"
-                android:textSize="14sp" />
+                android:drawablePadding="5dp"
+                android:text="bez opadów" />
         </LinearLayout>
     </LinearLayout>
 
