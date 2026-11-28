@@ -5,7 +5,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -31,18 +30,6 @@ data class Synop(
         LocalDate.parse(date).atTime(hourUtc, 0).atZone(ZoneOffset.UTC).withZoneSameInstant(WARSAW)
     }.getOrNull()
 }
-
-/** Ostrzeżenie meteorologiczne IMGW. Daty w API są w czasie lokalnym. */
-data class Warning(
-    val event: String,
-    val level: Int,
-    val probability: Int?,
-    val from: String,
-    val to: String,
-    val published: String,
-    val text: String,
-    val comment: String,
-)
 
 val WARSAW: ZoneId = ZoneId.of("Europe/Warsaw")
 private val PL = Locale("pl", "PL")
@@ -74,9 +61,6 @@ object Imgw {
 
     fun fetchStations(): List<Synop> = parseSynopList(get("$BASE/synop")).sortedBy { it.station }
 
-    /** Zwraca surowy JSON wszystkich ostrzeżeń (do zapisania w pamięci podręcznej). */
-    fun fetchWarningsRaw(): String = get("$BASE/warningsmeteo")
-
     // ---------------------------------------------------------------- parsowanie
 
     private fun JSONObject.str(k: String): String = if (!has(k) || isNull(k)) "" else optString(k).trim()
@@ -100,33 +84,6 @@ object Imgw {
         return (0 until a.length()).map { parseSynop(a.getJSONObject(it)) }
     }
 
-    /** Ostrzeżenia obejmujące dany powiat (kod TERYT, 4 cyfry, np. 1418 = piaseczyński). */
-    fun parseWarnings(json: String, teryt: String): List<Warning> {
-        val t = json.trim()
-        if (!t.startsWith("[")) return emptyList()  // brak ostrzeżeń bywa zwracany jako pusty obiekt
-        val a = JSONArray(t)
-        val out = mutableListOf<Warning>()
-        for (i in 0 until a.length()) {
-            val o = a.optJSONObject(i) ?: continue
-            val areas = o.optJSONArray("teryt") ?: continue
-            if ((0 until areas.length()).none { areas.optString(it) == teryt }) continue
-            out += Warning(
-                event = o.str("nazwa_zdarzenia"),
-                level = o.str("stopien").toIntOrNull() ?: 0,
-                probability = o.str("prawdopodobienstwo").toIntOrNull(),
-                from = o.str("obowiazuje_od"),
-                to = o.str("obowiazuje_do"),
-                published = o.str("opublikowano"),
-                text = o.str("tresc"),
-                comment = o.str("komentarz"),
-            )
-        }
-        return out.sortedWith(compareByDescending<Warning> { it.level }.thenBy { it.from })
-    }
-
-    /** Ostrzeżenia, które jeszcze nie wygasły. */
-    fun active(warnings: List<Warning>, now: LocalDateTime = LocalDateTime.now(WARSAW)) =
-        warnings.filter { w -> parseLocal(w.to)?.isAfter(now) ?: true }
 }
 
 // ---------------------------------------------------------------- sortowanie listy stacji
@@ -168,45 +125,76 @@ fun sortStations(list: List<Synop>, key: SortKey, asc: Boolean): List<Synop> {
 
 object Fmt {
     private val dirs = listOf("płn.", "płn.-wsch.", "wsch.", "płd.-wsch.", "płd.", "płd.-zach.", "zach.", "płn.-zach.")
+    private val fromDirs = listOf(
+        "z północy", "z północnego wschodu", "ze wschodu", "z południowego wschodu",
+        "z południa", "z południowego zachodu", "z zachodu", "z północnego zachodu",
+    )
     private val hm = DateTimeFormatter.ofPattern("HH:mm")
-    private val dayHm = DateTimeFormatter.ofPattern("d.MM HH:mm")
 
-    fun temp(t: Double?): String = t?.let { String.format(PL, "%.1f°", it).replace("-", "−") } ?: "–"
+    fun temp(t: Double?): String = t?.let { String.format(PL, "%.1f°C", it).replace("-", "−") } ?: "–"
+
+    private fun dirIndex(deg: Int) = (((deg % 360 + 360) % 360 + 22.5) / 45).toInt() % 8
 
     fun windDir(deg: Int?, speed: Double?): String {
         if (speed != null && speed == 0.0) return "cisza"
         if (deg == null) return ""
-        val idx = (((deg % 360 + 360) % 360 + 22.5) / 45).toInt() % 8
-        return dirs[idx]
+        return dirs[dirIndex(deg)]
     }
 
+    /** Liczbowo, do apki: "wiatr 14 km/h wsch." */
     fun wind(ms: Double?, deg: Int?): String {
         if (ms == null) return "wiatr –"
         if (ms == 0.0) return "wiatr: cisza"
         return "wiatr ${(ms * 3.6).roundToInt()} km/h ${windDir(deg, ms)}"
     }
 
+    /** Siła wiatru słownie (progi zbliżone do skali Beauforta), według średniej prędkości w km/h. */
+    fun windStrength(kmh: Double): String = when {
+        kmh < 1 -> "bezwietrznie"
+        kmh < 6 -> "bardzo słaby wiatr"
+        kmh < 12 -> "słaby wiatr"
+        kmh < 20 -> "łagodny wiatr"
+        kmh < 29 -> "umiarkowany wiatr"
+        kmh < 39 -> "dość silny wiatr"
+        kmh < 50 -> "silny wiatr"
+        kmh < 62 -> "bardzo silny wiatr"
+        kmh < 89 -> "wichura"
+        else -> "gwałtowna wichura"
+    }
+
+    /** Słownie, do widgetu: "łagodny wiatr ze wschodu". */
+    fun windWords(ms: Double?, deg: Int?): String {
+        if (ms == null) return "brak danych o wietrze"
+        val kmh = ms * 3.6
+        val strength = windStrength(kmh)
+        if (kmh < 1 || deg == null) return strength
+        return "$strength ${fromDirs[dirIndex(deg)]}"
+    }
+
+    /** Ciśnienie (zredukowane do poziomu morza) słownie. Średnio to ok. 1013 hPa. */
+    fun pressureLevel(p: Double): String = when {
+        p < 990 -> "bardzo niskie"
+        p < 1005 -> "niskie"
+        p <= 1020 -> "w normie"
+        p < 1035 -> "wysokie"
+        else -> "bardzo wysokie"
+    }
+
+    fun pressureWords(p: Double?) = p?.let { "ciśnienie ${pressureLevel(it)}" } ?: "brak danych o ciśnieniu"
+
     fun humidity(h: Double?) = h?.let { "wilg. ${it.roundToInt()}%" } ?: "wilg. –"
+    fun humidityWords(h: Double?) = h?.let { "wilgotność ${it.roundToInt()}%" } ?: "brak danych o wilgotności"
     fun pressure(p: Double?) = p?.let { "${it.roundToInt()} hPa" } ?: "– hPa"
     fun rain(r: Double?) = r?.let { "opad " + String.format(PL, "%.1f", it) + " mm" } ?: "opad –"
+    fun rainWords(r: Double?) = when {
+        r == null -> "brak danych o opadzie"
+        r <= 0.0 -> "bez opadów"
+        else -> "opad " + String.format(PL, "%.1f", r) + " mm"
+    }
 
     fun measured(s: Synop): String = s.localTime()?.let { "pomiar " + it.format(hm) } ?: ""
-
-    fun until(w: Warning): String = parseLocal(w.to)?.let { "do " + it.format(dayHm) } ?: ""
-
-    fun warningShort(w: Warning): String =
-        "⚠ ${w.event} (st. ${w.level}) ${until(w)}".trim()
-
-    fun warningPeriod(w: Warning): String {
-        val f = parseLocal(w.from)?.format(dayHm) ?: w.from
-        val t = parseLocal(w.to)?.format(dayHm) ?: w.to
-        return "$f – $t"
-    }
 }
 
-fun parseLocal(s: String): LocalDateTime? = runCatching {
-    LocalDateTime.parse(s.trim().replace(' ', 'T'))
-}.getOrNull()
 
 /**
  * Kiedy następnym razem pobrać dane. Pomiary są co pełną godzinę i trafiają do API z opóźnieniem,

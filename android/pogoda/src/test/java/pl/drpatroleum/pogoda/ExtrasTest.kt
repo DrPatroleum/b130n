@@ -51,7 +51,7 @@ class ExtrasTest {
     @Test fun windChillAndHeatIndex() {
         val s = Synop("1", "X", "2026-11-28", 12, -3.2, 2.0, 90, 75.0, 0.0, 1040.0)
         assertEquals(-6.2, Feels.of(-3.2, 2.0, 75.0)!!, 0.1)
-        assertEquals("odczuwalna −6°", Feels.text(s))
+        assertEquals("odczuwalna −6°C", Feels.text(s))
         assertTrue(Feels.of(32.0, 1.0, 60.0)!! in 35.0..40.0)
         assertNull(Feels.of(15.0, 5.0, 60.0))
         assertEquals("", Feels.text(s.copy(windMs = 0.0)))
@@ -67,7 +67,7 @@ class ExtrasTest {
         val (c, w) = PolandNow.extremes(l)!!
         assertEquals("Kasprowy Wierch", c.station)
         assertEquals("Hel", w.station)
-        assertEquals("↓ −14,8° Kasprowy Wierch   ↑ 4,1° Hel", PolandNow.text(l))
+        assertEquals("↓ −14,8°C Kasprowy Wierch   ↑ 4,1°C Hel", PolandNow.text(l))
     }
 
     @Test fun historyMergeDedupesAndTrims() {

@@ -15,17 +15,9 @@ class Prefs(ctx: Context) {
         get() = p.getString("station_name", DEFAULT_STATION_NAME)!!
         set(v) = p.edit().putString("station_name", v).apply()
 
-    var teryt: String
-        get() = p.getString("teryt", DEFAULT_TERYT)!!
-        set(v) = p.edit().putString("teryt", v).apply()
-
     var synopJson: String?
         get() = p.getString("synop_json", null)
         set(v) = p.edit().putString("synop_json", v).apply()
-
-    var warningsJson: String?
-        get() = p.getString("warnings_json", null)
-        set(v) = p.edit().putString("warnings_json", v).apply()
 
     var synopAllJson: String?
         get() = p.getString("synop_all_json", null)
@@ -87,6 +79,5 @@ class Prefs(ctx: Context) {
     companion object {
         const val DEFAULT_STATION_ID = "12375"   // Warszawa (Okęcie), najbliższa Tarczynowi stacja synoptyczna
         const val DEFAULT_STATION_NAME = "Warszawa"
-        const val DEFAULT_TERYT = "1418"         // powiat piaseczyński
     }
 }

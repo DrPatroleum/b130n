@@ -26,7 +26,6 @@ import kotlin.concurrent.thread
 /** Wszystko, co pokazują widgety i apka. */
 data class Snapshot(
     val synop: Synop?,
-    val warnings: List<Warning>,
     val error: String?,
     val lastOk: Long,
     val all: List<Synop> = emptyList(),
@@ -66,7 +65,6 @@ object Repo {
             val hist = History.merge(History.fromJson(p.history(mine.id)), History.point(mine), nowSec())
             p.setHistory(mine.id, History.toJson(hist))
 
-            runCatching { Imgw.fetchWarningsRaw() }.getOrNull()?.let { p.warningsJson = it }
             try {
                 refreshAir(p)
                 p.airError = null
@@ -155,11 +153,8 @@ object Repo {
         val dist = if (p.autoLocation && p.hasLocation && coord != null) {
             Gios.distanceKm(p.lat, p.lon, coord.lat, coord.lon)
         } else null
-        return Snapshot(synop, warnings(p), null, p.lastOk, all, air, hist, dist, p.airError, coord)
+        return Snapshot(synop, null, p.lastOk, all, air, hist, dist, p.airError, coord)
     }
-
-    private fun warnings(p: Prefs): List<Warning> =
-        p.warningsJson?.let { runCatching { Imgw.active(Imgw.parseWarnings(it, p.teryt)) }.getOrNull() } ?: emptyList()
 
     fun nowSec() = System.currentTimeMillis() / 1000
 }
@@ -210,8 +205,8 @@ object Widgets {
     private val hm = DateTimeFormatter.ofPattern("HH:mm").withZone(WARSAW)
 
     /** Progi wysokości (dp): niżej zegar i pomiar, od MID dochodzi "Polska teraz", od TALL wykres. */
-    private const val MID_DP = 200f
-    private const val TALL_DP = 300f
+    private const val MID_DP = 240f
+    private const val TALL_DP = 330f
 
     private fun ids(ctx: Context, cls: Class<*>): IntArray =
         AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, cls))
@@ -254,7 +249,7 @@ object Widgets {
 
     private fun status(s: Snapshot, loading: Boolean): String = when {
         loading -> "odświeżam…"
-        s.error != null && s.lastOk > 0 -> "${s.error}, dane z ${hm.format(Instant.ofEpochMilli(s.lastOk))}"
+        s.error != null && s.lastOk > 0 -> "brak sieci, dane z ${hm.format(Instant.ofEpochMilli(s.lastOk))}"
         s.error != null -> s.error
         s.synop != null -> Fmt.measured(s.synop)
         else -> ""
@@ -263,12 +258,6 @@ object Widgets {
     private fun stationLabel(s: Snapshot, fallback: String): String {
         val name = s.synop?.station?.ifBlank { null } ?: fallback
         return s.distanceKm?.let { "$name · ${it.toInt()} km" } ?: name
-    }
-
-    private fun warningText(s: Snapshot): String? {
-        if (s.warnings.isEmpty()) return null
-        val more = if (s.warnings.size > 1) " (+${s.warnings.size - 1})" else ""
-        return Fmt.warningShort(s.warnings.first()) + more
     }
 
     fun iconRes(wx: Wx): Int = when (wx) {
@@ -307,7 +296,6 @@ object Widgets {
             v.setTextViewText(R.id.station, label)
             v.setTextViewText(R.id.temp, Fmt.temp(s.synop?.temp))
             setOptional(v, R.id.feels, Feels.text(s.synop))
-            v.setViewVisibility(R.id.warn_icon, if (s.warnings.isEmpty()) View.GONE else View.VISIBLE)
             v.setOnClickPendingIntent(R.id.root, openIntent(context))
             mgr.updateAppWidget(ids, v)
         }
@@ -341,19 +329,17 @@ object Widgets {
         val syn = s.synop
         val v = RemoteViews(context.packageName, if (tall) R.layout.widget_large else R.layout.widget)
         v.setImageViewResource(R.id.icon, iconRes(wx))
-        v.setTextViewText(R.id.station, label)
+        v.setTextViewText(R.id.station, "$label · ${status(s, loading)}")
         v.setTextViewText(R.id.temp, Fmt.temp(syn?.temp))
         setOptional(v, R.id.feels, Feels.text(syn))
-        v.setTextViewText(R.id.wind, Fmt.wind(syn?.windMs, syn?.windDir))
-        v.setTextViewText(R.id.humidity, Fmt.humidity(syn?.humidity))
-        v.setTextViewText(R.id.pressure, Fmt.pressure(syn?.pressure))
-        v.setTextViewText(R.id.rain, Fmt.rain(syn?.rain))
-        setOptional(v, R.id.warning, warningText(s))
+        v.setTextViewText(R.id.wind, Fmt.windWords(syn?.windMs, syn?.windDir))
+        v.setTextViewText(R.id.pressure, Fmt.pressureWords(syn?.pressure))
+        v.setTextViewText(R.id.humidity, Fmt.humidityWords(syn?.humidity))
+        v.setTextViewText(R.id.rain, Fmt.rainWords(syn?.rain))
         val ext = PolandNow.extremes(s.all)
         setOptional(v, R.id.cold, ext?.let { "↓ ${Fmt.temp(it.first.temp)}  ${it.first.station}" })
         setOptional(v, R.id.warm, ext?.let { "↑ ${Fmt.temp(it.second.temp)}  ${it.second.station}" })
         v.setViewVisibility(R.id.poland_label, if (ext == null) View.GONE else View.VISIBLE)
-        v.setTextViewText(R.id.status, status(s, loading))
         if (mode == Mode.SHORT) v.setViewVisibility(R.id.poland_block, View.GONE)
         if (tall) {
             val bmp = chartBitmap(context, History.last(s.history, 24, Repo.nowSec()))
@@ -367,7 +353,7 @@ object Widgets {
             }
         }
         v.setOnClickPendingIntent(R.id.root, openIntent(context))
-        v.setOnClickPendingIntent(R.id.refresh, refreshIntent(context))
+        v.setOnClickPendingIntent(R.id.icon, refreshIntent(context))
         return v
     }
 

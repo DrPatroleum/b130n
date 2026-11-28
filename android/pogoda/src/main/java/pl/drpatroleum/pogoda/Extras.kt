@@ -92,7 +92,7 @@ object Feels {
         val f = of(s?.temp, s?.windMs, s?.humidity) ?: return ""
         val t = s?.temp ?: return ""
         if (kotlin.math.abs(f - t) < 1.0) return ""
-        return "odczuwalna " + f.roundToInt().toString().replace("-", "−") + "°"
+        return "odczuwalna " + f.roundToInt().toString().replace("-", "−") + "°C"
     }
 }
 

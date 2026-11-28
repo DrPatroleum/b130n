@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -37,7 +36,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,7 +93,6 @@ private fun Screen() {
     var loading by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var myId by remember { mutableStateOf(prefs.stationId) }
-    var teryt by remember { mutableStateOf(prefs.teryt) }
     var sortKey by remember { mutableStateOf(SortKey.TEMP) }
     var asc by remember { mutableStateOf(true) }
     var pick by remember { mutableStateOf<Synop?>(null) }
@@ -152,18 +148,6 @@ private fun Screen() {
                 HistoryCharts(History.last(snap.history, hours, Repo.nowSec()))
             }
         }
-
-        item {
-            Text(
-                "Ostrzeżenia dla powiatu $teryt",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-        }
-        if (snap.warnings.isEmpty()) {
-            item { Text("Brak aktualnych ostrzeżeń IMGW.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        snap.warnings.forEach { w -> item { WarningCard(w) } }
 
         item {
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -233,21 +217,6 @@ private fun Screen() {
                         bgLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                     }) { Text("Zezwól na lokalizację w tle") }
                 }
-                OutlinedTextField(
-                    value = teryt,
-                    onValueChange = { v ->
-                        teryt = v.filter { it.isDigit() }.take(4)
-                        if (teryt.length == 4) {
-                            prefs.teryt = teryt
-                            snap = Repo.cached(ctx)
-                            Widgets.renderAll(ctx, snap)
-                        }
-                    },
-                    label = { Text("Kod TERYT powiatu do ostrzeżeń") },
-                    supportingText = { Text("1418 = piaseczyński, 1465 = Warszawa, 1406 = grójecki") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                )
                 Text(
                     "Widget: przytrzymaj palec na ekranie głównym → Widżety → Pogoda IMGW. Pomiary IMGW są co pełną " +
                         "godzinę, widget pobiera je o xx:20 (jeśli nowego pomiaru jeszcze nie ma, próbuje ponownie po " +
@@ -303,16 +272,15 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
                     contentDescription = Widgets.wxOf(snap).label,
                     modifier = Modifier.padding(end = 8.dp).width(56.dp),
                 )
-                Text(Fmt.temp(s?.temp), fontSize = 48.sp, fontWeight = FontWeight.Light)
-                Spacer(Modifier.width(16.dp))
                 Column {
+                    Text(Fmt.temp(s?.temp), fontSize = 44.sp, fontWeight = FontWeight.Light)
                     Feels.text(s).takeIf { it.isNotBlank() }?.let { Text(it, fontWeight = FontWeight.Medium) }
-                    Text(Fmt.wind(s?.windMs, s?.windDir))
-                    Text(Fmt.humidity(s?.humidity))
-                    Text(Fmt.pressure(s?.pressure))
-                    Text(Fmt.rain(s?.rain))
                 }
             }
+            Text(Fmt.windWords(s?.windMs, s?.windDir) + (s?.windMs?.let { ", ${(it * 3.6).roundToInt()} km/h" } ?: ""))
+            Text(Fmt.pressureWords(s?.pressure) + (s?.pressure?.let { ", ${it.roundToInt()} hPa" } ?: ""))
+            Text(Fmt.humidityWords(s?.humidity))
+            Text(Fmt.rainWords(s?.rain))
             val status = when {
                 loading -> "odświeżam…"
                 snap.error != null -> snap.error
@@ -404,27 +372,6 @@ private fun BarChart(title: String, pts: List<HistPoint>, value: (HistPoint) -> 
             val h = (size.height * (v / max)).toFloat()
             drawRect(color, topLeft = androidx.compose.ui.geometry.Offset(x - bw / 2, size.height - h),
                 size = androidx.compose.ui.geometry.Size(bw, h))
-        }
-    }
-}
-
-@Composable
-private fun WarningCard(w: Warning) {
-    ElevatedCard(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-    ) {
-        val c = MaterialTheme.colorScheme.onErrorContainer
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                "${w.event}, stopień ${w.level}" + (w.probability?.let { ", prawdopodobieństwo $it%" } ?: ""),
-                fontWeight = FontWeight.SemiBold, color = c,
-            )
-            Text(Fmt.warningPeriod(w), color = c)
-            Text(w.text, color = c)
-            if (w.comment.isNotBlank() && w.comment != "Brak.") {
-                Text(w.comment, style = MaterialTheme.typography.bodySmall, color = c)
-            }
         }
     }
 }
