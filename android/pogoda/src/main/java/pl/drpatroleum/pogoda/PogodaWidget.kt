@@ -364,6 +364,7 @@ object Widgets {
             val base = SystemClock.elapsedRealtime() + (at.toInstant().toEpochMilli() - System.currentTimeMillis())
             v.setChronometer(R.id.sun, base, if (isSunset) "zachód za %s" else "wschód za %s", true)
             v.setChronometerCountDown(R.id.sun, true)
+            v.setTextViewCompoundDrawables(R.id.sun, if (isSunset) R.drawable.b_sunset else R.drawable.b_sunrise, 0, 0, 0)
             v.setViewVisibility(R.id.sun, View.VISIBLE)
         } else {
             v.setViewVisibility(R.id.sun, View.GONE)
