@@ -261,6 +261,7 @@ private fun Screen() {
 
 @Composable
 private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
+    val ctx = LocalContext.current
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val s = snap.synop
@@ -268,8 +269,8 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
             Text("Twoja stacja: ${s?.station ?: fallbackName}$dist", style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(Widgets.iconRes(Widgets.wxOf(snap))),
-                    contentDescription = Widgets.wxOf(snap).label,
+                    androidx.compose.ui.res.painterResource(Widgets.iconRes(Widgets.wxOf(ctx, snap))),
+                    contentDescription = Widgets.wxOf(ctx, snap).label,
                     modifier = Modifier.padding(end = 8.dp).width(56.dp),
                 )
                 Column {
@@ -278,9 +279,15 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
                 }
             }
             Text(Fmt.windWords(s?.windMs, s?.windDir) + (s?.windMs?.let { ", ${(it * 3.6).roundToInt()} km/h" } ?: ""))
-            Text(Fmt.pressureWords(s?.pressure) + (s?.pressure?.let { ", ${it.roundToInt()} hPa" } ?: ""))
+            val trend = Trends.pressure3h(snap.history)?.let { d ->
+                val signed = String.format(java.util.Locale("pl", "PL"), "%+.1f", d).replace("-", "−")
+                ", ${Trends.pressureWord(d)} ($signed hPa w 3 h)"
+            } ?: ""
+            Text(Fmt.pressureWords(s?.pressure) + (s?.pressure?.let { ", ${it.roundToInt()} hPa" } ?: "") + trend)
             Text(Fmt.humidityWords(s?.humidity))
             Text(Fmt.rainWords(s?.rain))
+            Trends.vsYesterday(snap.history)?.let { Text(Trends.yesterdayText(it), fontWeight = FontWeight.Medium) }
+            SunInfo(Widgets.sunCoord(ctx, snap))
             val status = when {
                 loading -> "odświeżam…"
                 snap.error != null -> snap.error
@@ -300,6 +307,32 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
                 Text("↑ ${Fmt.temp(w.temp)}  ${w.station}", style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+}
+
+/** Wschód, zachód, długość dnia i ile zostało do najbliższego zdarzenia. */
+@Composable
+private fun SunInfo(c: Coord) {
+    val today = java.time.LocalDate.now(WARSAW)
+    val t = SunCalc.times(today, c.lat, c.lon) ?: return
+    val y = SunCalc.times(today.minusDays(1), c.lat, c.lon)
+    Text(
+        "wschód ${t.rise.format(HM)} · zachód ${t.set.format(HM)}",
+        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp),
+    )
+    val diff = y?.let { t.dayLength.toMinutes() - it.dayLength.toMinutes() }
+    val diffText = when {
+        diff == null -> ""
+        diff == 0L -> ", tyle samo co wczoraj"
+        diff > 0 -> ", o $diff min dłużej niż wczoraj"
+        else -> ", o ${-diff} min krócej niż wczoraj"
+    }
+    Text("dzień trwa ${SunCalc.duration(t.dayLength)}$diffText", style = MaterialTheme.typography.bodyMedium)
+    val now = java.time.ZonedDateTime.now(WARSAW)
+    SunCalc.next(now, c.lat, c.lon)?.let { (isSunset, at) ->
+        val left = SunCalc.duration(java.time.Duration.between(now, at))
+        Text(if (isSunset) "do zachodu $left" else "do wschodu $left",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

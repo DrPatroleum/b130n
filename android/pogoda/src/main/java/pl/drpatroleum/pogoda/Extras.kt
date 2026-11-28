@@ -7,6 +7,7 @@ import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -267,4 +268,79 @@ object StationCoords {
         m.filterKeys { allowed == null || it in allowed }
             .map { (id, c) -> id to Gios.distanceKm(lat, lon, c.lat, c.lon) }
             .minByOrNull { it.second }
+}
+
+// ================================================================ wschód i zachód Słońca
+
+data class SunTimes(val rise: java.time.ZonedDateTime, val set: java.time.ZonedDateTime) {
+    val dayLength: java.time.Duration get() = java.time.Duration.between(rise, set)
+}
+
+object SunCalc {
+    /** Wschód i zachód (górny brzeg tarczy, z refrakcją) wg wzorów NOAA; null w dniu polarnym/nocy polarnej. */
+    fun times(date: java.time.LocalDate, lat: Double, lon: Double, zone: java.time.ZoneId = WARSAW): SunTimes? {
+        val g = 2 * Math.PI / 365 * (date.dayOfYear - 1)
+        val decl = 0.006918 - 0.399912 * cos(g) + 0.070257 * sin(g) - 0.006758 * cos(2 * g) +
+            0.000907 * sin(2 * g) - 0.002697 * cos(3 * g) + 0.00148 * sin(3 * g)
+        val eqTime = 229.18 * (0.000075 + 0.001868 * cos(g) - 0.032077 * sin(g) - 0.014615 * cos(2 * g) - 0.040849 * sin(2 * g))
+        val la = Math.toRadians(lat)
+        val cosHa = cos(Math.toRadians(90.833)) / (cos(la) * cos(decl)) - kotlin.math.tan(la) * kotlin.math.tan(decl)
+        if (cosHa < -1 || cosHa > 1) return null
+        val ha = Math.toDegrees(kotlin.math.acos(cosHa))
+        val noonUtcMin = 720 - 4 * lon - eqTime
+        val midnight = date.atStartOfDay(java.time.ZoneOffset.UTC)
+        fun at(min: Double) = midnight.plusSeconds((min * 60).roundToLong()).withZoneSameInstant(zone)
+        return SunTimes(at(noonUtcMin - 4 * ha), at(noonUtcMin + 4 * ha))
+    }
+
+    /** Najbliższe zdarzenie po chwili now: true = zachód, false = wschód. */
+    fun next(now: java.time.ZonedDateTime, lat: Double, lon: Double): Pair<Boolean, java.time.ZonedDateTime>? {
+        val today = times(now.toLocalDate(), lat, lon, now.zone) ?: return null
+        return when {
+            now.isBefore(today.rise) -> false to today.rise
+            now.isBefore(today.set) -> true to today.set
+            else -> times(now.toLocalDate().plusDays(1), lat, lon, now.zone)?.let { false to it.rise }
+        }
+    }
+
+    fun duration(d: java.time.Duration): String {
+        val m = d.toMinutes()
+        return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
+    }
+}
+
+// ================================================================ trendy z historii pomiarów
+
+object Trends {
+    /** Punkt z historii najbliższy chwili (ostatni pomiar − hoursBack), w oknie ± tol godzin. */
+    private fun back(pts: List<HistPoint>, hoursBack: Double, tol: Double, value: (HistPoint) -> Double?): Pair<Double, Double>? {
+        val last = pts.lastOrNull { value(it) != null } ?: return null
+        val target = last.t - (hoursBack * 3600).toLong()
+        val old = pts.filter { value(it) != null && kotlin.math.abs(it.t - target) <= tol * 3600 }
+            .minByOrNull { kotlin.math.abs(it.t - target) } ?: return null
+        return value(last)!! to value(old)!!
+    }
+
+    /** Zmiana ciśnienia w ciągu ostatnich 3 godzin (hPa) albo null, gdy brak danych. */
+    fun pressure3h(pts: List<HistPoint>): Double? = back(pts, 3.0, 0.75) { it.pressure }?.let { it.first - it.second }
+
+    /** Różnica temperatury względem wczoraj o tej samej porze (°C) albo null. */
+    fun vsYesterday(pts: List<HistPoint>): Double? = back(pts, 24.0, 1.0) { it.temp }?.let { it.first - it.second }
+
+    /** Tendencja ciśnienia słownie (progi jak w meteorologii: zmiana w ciągu 3 godzin). */
+    fun pressureWord(d: Double): String = when {
+        d >= 6.0 -> "bardzo szybko rośnie"
+        d >= 3.5 -> "szybko rośnie"
+        d >= 1.0 -> "rośnie"
+        d > -1.0 -> "stałe"
+        d > -3.5 -> "spada"
+        d > -6.0 -> "szybko spada"
+        else -> "bardzo szybko spada"
+    }
+
+    fun yesterdayText(d: Double): String {
+        if (kotlin.math.abs(d) < 0.5) return "tyle samo co wczoraj o tej porze"
+        val v = String.format(Locale("pl", "PL"), "%.1f", kotlin.math.abs(d))
+        return "o $v°C ${if (d > 0) "cieplej" else "chłodniej"} niż wczoraj o tej porze"
+    }
 }

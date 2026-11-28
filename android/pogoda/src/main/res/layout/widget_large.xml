@@ -115,6 +115,17 @@
                 android:text="Warszawa · 15:00"
                 android:textColor="@color/widget_text_secondary"
                 android:textSize="13sp" />
+
+            <!-- odliczanie do wschodu albo zachodu Słońca; liczy samo, co sekundę -->
+            <Chronometer
+                android:id="@+id/sun"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:countDown="true"
+                android:maxLines="1"
+                android:textColor="@color/widget_sun"
+                android:textSize="14sp" />
         </LinearLayout>
 
         <LinearLayout

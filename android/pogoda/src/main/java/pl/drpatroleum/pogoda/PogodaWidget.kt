@@ -14,6 +14,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
@@ -242,7 +243,11 @@ object Widgets {
     fun scheduleNext(context: Context, s: Snapshot) {
         if (!anyInstalled(context)) return
         val measured = if (s.error == null) s.synop?.localTime() else null
-        val at = nextRefresh(ZonedDateTime.now(WARSAW), measured)
+        val now = ZonedDateTime.now(WARSAW)
+        var at = nextRefresh(now, measured)
+        // przy wschodzie i zachodzie odświeżamy widget, żeby odliczanie przeszło na kolejne zdarzenie
+        val c = sunCoord(context, s)
+        SunCalc.next(now, c.lat, c.lon)?.second?.plusSeconds(30)?.let { if (it.isBefore(at)) at = it }
         context.getSystemService(AlarmManager::class.java)
             ?.set(AlarmManager.RTC, at.toInstant().toEpochMilli(), refreshIntent(context))
     }
@@ -271,9 +276,23 @@ object Widgets {
         Wx.NIGHT -> R.drawable.wx_night
     }
 
-    fun wxOf(s: Snapshot): Wx {
-        val c = s.coord ?: Coord(Gios.HOME_LAT, Gios.HOME_LON)
+    /** Miejsce do liczenia wschodu i zachodu: telefon (tryb lokalizacji), stacja albo Tarczyn. */
+    fun sunCoord(context: Context, s: Snapshot): Coord {
+        val p = Prefs(context)
+        if (p.autoLocation && p.hasLocation) return Coord(p.lat, p.lon)
+        return s.coord ?: Coord(Gios.HOME_LAT, Gios.HOME_LON)
+    }
+
+    fun wxOf(context: Context, s: Snapshot): Wx {
+        val c = sunCoord(context, s)
         return Wx.of(s.synop, Sun.isDay(ZonedDateTime.now(WARSAW), c.lat, c.lon))
+    }
+
+    /** "ciśnienie bardzo wysokie, spada" (tendencja z ostatnich 3 godzin, jeśli jest historia). */
+    fun pressureWithTrend(s: Snapshot): String {
+        val base = Fmt.pressureWords(s.synop?.pressure)
+        val d = Trends.pressure3h(s.history) ?: return base
+        return "$base, ${Trends.pressureWord(d)}"
     }
 
     private fun setOptional(v: RemoteViews, id: Int, text: String?) {
@@ -288,7 +307,7 @@ object Widgets {
     fun renderAll(context: Context, s: Snapshot, loading: Boolean = false) {
         val mgr = AppWidgetManager.getInstance(context)
         val label = stationLabel(s, Prefs(context).stationName)
-        val wx = wxOf(s)
+        val wx = wxOf(context, s)
 
         ids(context, PogodaWidgetSmall::class.java).takeIf { it.isNotEmpty() }?.let { ids ->
             val v = RemoteViews(context.packageName, R.layout.widget_small)
@@ -338,7 +357,18 @@ object Widgets {
         v.setTextViewText(R.id.temp, Fmt.temp(syn?.temp))
         setOptional(v, R.id.feels, Feels.text(syn))
         v.setTextViewText(R.id.wind, Fmt.windWords(syn?.windMs, syn?.windDir))
-        v.setTextViewText(R.id.pressure, Fmt.pressureWords(syn?.pressure))
+        v.setTextViewText(R.id.pressure, pressureWithTrend(s))
+        val c = sunCoord(context, s)
+        val ev = SunCalc.next(ZonedDateTime.now(WARSAW), c.lat, c.lon)
+        if (ev != null) {
+            val (isSunset, at) = ev
+            val base = SystemClock.elapsedRealtime() + (at.toInstant().toEpochMilli() - System.currentTimeMillis())
+            v.setChronometer(R.id.sun, base, if (isSunset) "zachód za %s" else "wschód za %s", true)
+            v.setChronometerCountDown(R.id.sun, true)
+            v.setViewVisibility(R.id.sun, View.VISIBLE)
+        } else {
+            v.setViewVisibility(R.id.sun, View.GONE)
+        }
         v.setTextViewText(R.id.humidity, Fmt.humidityWords(syn?.humidity))
         v.setTextViewText(R.id.rain, Fmt.rainWords(syn?.rain))
         if (tall) {

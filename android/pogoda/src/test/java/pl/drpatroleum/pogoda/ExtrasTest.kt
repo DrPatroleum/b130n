@@ -133,4 +133,52 @@ class ExtrasTest {
         assertEquals("12155", StationCoords.nearest(m, 54.5, 18.6)!!.first)                       // Gdynia → Hel
         assertEquals("12566", StationCoords.nearest(m, 52.2, 21.0, allowed = setOf("12566"))!!.first)
     }
+
+    private fun minutesOfDay(t: java.time.ZonedDateTime) = t.hour * 60 + t.minute
+
+    @Test fun sunriseSunsetInTarczyn() {
+        val nov = SunCalc.times(java.time.LocalDate.of(2026, 11, 28), Gios.HOME_LAT, Gios.HOME_LON)!!
+        assertTrue(kotlin.math.abs(minutesOfDay(nov.rise) - (7 * 60 + 18)) <= 5)   // ok. 7:18
+        assertTrue(kotlin.math.abs(minutesOfDay(nov.set) - (15 * 60 + 30)) <= 5)   // ok. 15:30
+        val jun = SunCalc.times(java.time.LocalDate.of(2026, 6, 21), Gios.HOME_LAT, Gios.HOME_LON)!!
+        assertTrue(kotlin.math.abs(minutesOfDay(jun.rise) - (4 * 60 + 16)) <= 5)   // ok. 4:16, czas letni
+        assertTrue(kotlin.math.abs(minutesOfDay(jun.set) - (21 * 60)) <= 5)       // ok. 21:00
+        assertTrue(jun.dayLength.toHours() in 16..17)
+    }
+
+    @Test fun nextSunEvent() {
+        val lat = Gios.HOME_LAT
+        val lon = Gios.HOME_LON
+        val (a, _) = SunCalc.next(at(2026, 11, 28, 6), lat, lon)!!
+        assertEquals(false, a)                                                    // przed świtem: wschód
+        val (b, _) = SunCalc.next(at(2026, 11, 28, 12), lat, lon)!!
+        assertEquals(true, b)                                                     // w dzień: zachód
+        val (c, t) = SunCalc.next(at(2026, 11, 28, 19), lat, lon)!!
+        assertEquals(false, c)                                                    // wieczorem: jutrzejszy wschód
+        assertEquals(29, t.dayOfMonth)
+        assertEquals("2 h 15 min", SunCalc.duration(java.time.Duration.ofMinutes(135)))
+        assertEquals("40 min", SunCalc.duration(java.time.Duration.ofMinutes(40)))
+    }
+
+    private fun hist(vararg p: Pair<Int, Double>) = p.map { (h, v) -> HistPoint(h * 3600L, v, 1000.0 + v, null, null, null) }
+
+    @Test fun pressureTrendFromHistory() {
+        // ciśnienie = 1000 + v: z 1042 trzy godziny temu do 1039,8 teraz
+        val pts = hist(10 to 42.0, 11 to 41.5, 12 to 40.6, 13 to 39.8)
+        assertEquals(-2.2, Trends.pressure3h(pts)!!, 0.001)
+        assertEquals("spada", Trends.pressureWord(-2.2))
+        assertEquals("stałe", Trends.pressureWord(0.4))
+        assertEquals("szybko rośnie", Trends.pressureWord(4.0))
+        assertEquals("bardzo szybko spada", Trends.pressureWord(-7.0))
+        assertNull(Trends.pressure3h(hist(12 to 40.0, 13 to 39.0)))              // za krótka historia
+    }
+
+    @Test fun temperatureVsYesterday() {
+        val pts = hist(0 to -5.0, 1 to -4.0, 24 to -2.6)
+        assertEquals(2.4, Trends.vsYesterday(pts)!!, 0.001)
+        assertEquals("o 2,4°C cieplej niż wczoraj o tej porze", Trends.yesterdayText(2.4))
+        assertEquals("o 1,0°C chłodniej niż wczoraj o tej porze", Trends.yesterdayText(-1.0))
+        assertEquals("tyle samo co wczoraj o tej porze", Trends.yesterdayText(0.2))
+        assertNull(Trends.vsYesterday(hist(20 to 1.0, 24 to 2.0)))
+    }
 }

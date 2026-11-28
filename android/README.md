@@ -54,3 +54,12 @@ Słowne opisy na widgecie:
   umiarkowany (< 29), dość silny (< 39), silny (< 50), bardzo silny (< 62), wichura (< 89), gwałtowna wichura,
 - ciśnienie zredukowane do poziomu morza: bardzo niskie (< 990 hPa), niskie (< 1005), w normie (do 1020),
   wysokie (< 1035), bardzo wysokie.
+
+Trendy i Słońce:
+- tendencja ciśnienia z ostatnich 3 godzin (stałe, rośnie/spada, szybko, bardzo szybko; progi 1, 3,5 i 6 hPa)
+  na widgecie przy ciśnieniu, w apce także z liczbą,
+- porównanie temperatury z wczoraj o tej samej porze (apka),
+- wschód i zachód Słońca, długość dnia i jej zmiana względem wczoraj (apka); na widgecie odliczanie do
+  najbliższego wschodu albo zachodu, tykające co sekundę. Liczone dla telefonu (w trybie lokalizacji),
+  dla stacji albo dla Tarczyna, z dokładnością kilku minut.
+Trendy wymagają historii pomiarów: tendencja ciśnienia pojawi się po ok. 3 godzinach, porównanie z wczoraj po dobie.

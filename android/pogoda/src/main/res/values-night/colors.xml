@@ -3,4 +3,5 @@
     <color name="widget_text">#F1F1F1</color>
     <color name="widget_text_secondary">#A8ABAF</color>
     <color name="widget_accent">#67D4EA</color>
+    <color name="widget_sun">#FFCA6B</color>
 </resources>
