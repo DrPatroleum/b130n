@@ -204,8 +204,8 @@ object Widgets {
     const val ACTION_REFRESH = "pl.drpatroleum.pogoda.REFRESH"
     private val hm = DateTimeFormatter.ofPattern("HH:mm").withZone(WARSAW)
 
-    /** Progi wysokości (dp): niżej zegar i pomiar, od MID dochodzi "Polska teraz", od TALL wykres. */
-    private const val MID_DP = 240f
+    /** Progi wysokości (dp): niżej mniejsze napisy, od MID większe, od TALL dochodzi wykres. */
+    private const val MID_DP = 215f
     private const val TALL_DP = 330f
 
     private fun ids(ctx: Context, cls: Class<*>): IntArray =
@@ -327,20 +327,20 @@ object Widgets {
     private fun build(context: Context, s: Snapshot, loading: Boolean, label: String, wx: Wx, mode: Mode): RemoteViews {
         val tall = mode == Mode.TALL
         val syn = s.synop
-        val v = RemoteViews(context.packageName, if (tall) R.layout.widget_large else R.layout.widget)
+        val layout = when (mode) {
+            Mode.SHORT -> R.layout.widget_short
+            Mode.MID -> R.layout.widget
+            Mode.TALL -> R.layout.widget_large
+        }
+        val v = RemoteViews(context.packageName, layout)
         v.setImageViewResource(R.id.icon, iconRes(wx))
-        v.setTextViewText(R.id.station, "$label · ${status(s, loading)}")
+        v.setTextViewText(R.id.station, "$label · ${status(s, loading).removePrefix("pomiar ")}")
         v.setTextViewText(R.id.temp, Fmt.temp(syn?.temp))
         setOptional(v, R.id.feels, Feels.text(syn))
         v.setTextViewText(R.id.wind, Fmt.windWords(syn?.windMs, syn?.windDir))
         v.setTextViewText(R.id.pressure, Fmt.pressureWords(syn?.pressure))
         v.setTextViewText(R.id.humidity, Fmt.humidityWords(syn?.humidity))
         v.setTextViewText(R.id.rain, Fmt.rainWords(syn?.rain))
-        val ext = PolandNow.extremes(s.all)
-        setOptional(v, R.id.cold, ext?.let { "↓ ${Fmt.temp(it.first.temp)}  ${it.first.station}" })
-        setOptional(v, R.id.warm, ext?.let { "↑ ${Fmt.temp(it.second.temp)}  ${it.second.station}" })
-        v.setViewVisibility(R.id.poland_label, if (ext == null) View.GONE else View.VISIBLE)
-        if (mode == Mode.SHORT) v.setViewVisibility(R.id.poland_block, View.GONE)
         if (tall) {
             val bmp = chartBitmap(context, History.last(s.history, 24, Repo.nowSec()))
             if (bmp != null) {

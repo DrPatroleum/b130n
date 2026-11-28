@@ -20,9 +20,8 @@ Widgety na ekran główny:
 - mały (3×1): duży zegar z datą i rokiem, ikona pogody i temperatura,
 - główny (od 4×2): duży zegar z dniem tygodnia i pełną datą, ikona pogody (dotknięcie odświeża), temperatura
   w °C z odczuwalną i opis słowny: siła i kierunek wiatru („łagodny wiatr ze wschodu”), ciśnienie („ciśnienie
-  bardzo wysokie”), wilgotność i opad. Sam dopasowuje układ do rozmiaru: wyższy dokłada „Polska teraz” (najzimniej
-  i najcieplej, jedno pod drugim), najwyższy także wykres temperatury z ostatniej doby. Jakość powietrza jest
-  w apce, nie na widgecie,
+  bardzo wysokie”), wilgotność i opad. Sam dopasowuje wielkość napisów do rozmiaru,
+  a najwyższy dokłada wykres temperatury z ostatniej doby. „Polska teraz” i jakość powietrza są w apce,
 - duży: ten sam widget co główny, domyślnie wysoki.
 
 Ikona pogody wynika z danych IMGW: opad (deszcz, śnieg albo deszcz ze śniegiem zależnie od temperatury),
