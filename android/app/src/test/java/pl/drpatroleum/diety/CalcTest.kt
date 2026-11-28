@@ -34,10 +34,10 @@ class CalcTest {
             mileage = Mileage(100.0, Vehicle.CAR_BIG),
         )
         assertEquals(112.5, r.diet, 0.001)               // 2 × 45 + 22,50
-        assertEquals(67.5, r.mealsDeduction, 0.001)      // 2×11,25 + 22,50 + 11,25
-        assertEquals(45.0, r.dietAfterMeals, 0.001)
+        assertEquals(56.25, r.mealsDeduction, 0.001)     // 2×11,25 + 22,50 + 11,25
+        assertEquals(56.25, r.dietAfterMeals, 0.001)
         // noclegi 2×67,50 + komunikacja 3×9 + 100 km × 1,15
-        assertEquals(45.0 + 135.0 + 27.0 + 115.0, r.total, 0.001)
+        assertEquals(56.25 + 135.0 + 27.0 + 115.0, r.total, 0.001)
     }
 
     @Test fun mealsCannotMakeDietNegative() {
