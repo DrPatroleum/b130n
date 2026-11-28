@@ -8,8 +8,10 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -270,27 +272,44 @@ object Widgets {
     fun renderAll(context: Context, s: Snapshot, loading: Boolean = false) {
         val p = Prefs(context)
         try {
-            val ids = ids(context)
-            if (ids.isNotEmpty()) AppWidgetManager.getInstance(context).updateAppWidget(ids, build(context, s))
+            val mgr = AppWidgetManager.getInstance(context)
+            val compact by lazy { build(context, s, big = false) }
+            val big by lazy { build(context, s, big = true) }
+            for (id in ids(context)) {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    // launcher sam wybiera wariant pasujący do faktycznego rozmiaru widgetu
+                    mgr.updateAppWidget(id, RemoteViews(mapOf(SizeF(250f, 110f) to compact, SizeF(BIG_W, BIG_H) to big)))
+                } else {
+                    val o = mgr.getAppWidgetOptions(id)
+                    val fits = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) >= BIG_W &&
+                        o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) >= BIG_H
+                    mgr.updateAppWidget(id, if (fits) big else compact)
+                }
+            }
             p.widgetError = null
         } catch (e: Exception) {
             p.widgetError = "${e.javaClass.simpleName}: ${e.message}"
         }
     }
 
-    private fun build(context: Context, s: Snapshot): RemoteViews {
+    /** Od tego rozmiaru (dp) widget dostaje duży wariant: większe napisy, opisy na całą szerokość. */
+    private const val BIG_W = 340f
+    private const val BIG_H = 230f
+
+    private fun build(context: Context, s: Snapshot, big: Boolean): RemoteViews {
         val syn = s.synop
-        val v = RemoteViews(context.packageName, R.layout.widget)
+        val v = RemoteViews(context.packageName, if (big) R.layout.widget_big else R.layout.widget)
         v.setImageViewResource(R.id.icon, iconRes(wxOf(context, s)))
         v.setTextViewText(R.id.temp, Fmt.temp(syn?.temp))
         val feels = Feels.text(syn)
         if (feels.isBlank()) {
             v.setViewVisibility(R.id.feels, View.GONE)
         } else {
-            v.setTextViewText(R.id.feels, feels)
+            v.setTextViewText(R.id.feels, if (big) feels.replaceFirst(" ", "\n") else feels)
             v.setViewVisibility(R.id.feels, View.VISIBLE)
         }
-        v.setTextViewText(R.id.wind, Fmt.windWords(syn?.windMs, syn?.windDir, short = true))
+        // w dużym wariancie opis ma całą szerokość, więc kierunek w pełnej formie
+        v.setTextViewText(R.id.wind, Fmt.windWords(syn?.windMs, syn?.windDir, short = !big))
         v.setTextViewText(R.id.pressure, pressureWithTrend(s))
         v.setTextViewText(R.id.humidity, Fmt.humidityWords(syn?.humidity))
         v.setTextViewText(R.id.rain, Fmt.rainWords(syn?.rain))
