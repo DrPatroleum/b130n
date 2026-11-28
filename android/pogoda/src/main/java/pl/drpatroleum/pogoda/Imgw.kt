@@ -55,9 +55,12 @@ object Imgw {
         c.connectTimeout = 15_000
         c.readTimeout = 20_000
         c.setRequestProperty("User-Agent", "PogodaIMGW-Android/1.0")
-        c.setRequestProperty("Accept", "application/json")
+        // GIOŚ zwraca JSON-LD i potrafi odrzucić zapytanie, które prosi wyłącznie o application/json
+        c.setRequestProperty("Accept", "application/json, application/ld+json;q=0.9, */*;q=0.8")
         try {
-            if (c.responseCode != 200) throw RuntimeException("IMGW odpowiedziało kodem ${c.responseCode}")
+            if (c.responseCode != 200) {
+                throw RuntimeException("${c.url.host} odpowiedział kodem ${c.responseCode}")
+            }
             return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             c.disconnect()

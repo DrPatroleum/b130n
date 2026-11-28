@@ -48,6 +48,38 @@ class Prefs(ctx: Context) {
         get() = p.getString("air_line", null)
         set(v) = p.edit().putString("air_line", v).apply()
 
+    /** Czy wybierać najbliższą stację według lokalizacji telefonu. */
+    var autoLocation: Boolean
+        get() = p.getBoolean("auto_location", false)
+        set(v) = p.edit().putBoolean("auto_location", v).apply()
+
+    /** Ostatnia znana lokalizacja (0 = brak). */
+    var lat: Double
+        get() = java.lang.Double.longBitsToDouble(p.getLong("lat", 0))
+        set(v) = p.edit().putLong("lat", java.lang.Double.doubleToRawLongBits(v)).apply()
+
+    var lon: Double
+        get() = java.lang.Double.longBitsToDouble(p.getLong("lon", 0))
+        set(v) = p.edit().putLong("lon", java.lang.Double.doubleToRawLongBits(v)).apply()
+
+    var locAt: Long
+        get() = p.getLong("loc_at", 0)
+        set(v) = p.edit().putLong("loc_at", v).apply()
+
+    val hasLocation: Boolean get() = locAt > 0
+
+    var coordsJson: String?
+        get() = p.getString("coords_json", null)
+        set(v) = p.edit().putString("coords_json", v).apply()
+
+    var coordsAt: Long
+        get() = p.getLong("coords_at", 0)
+        set(v) = p.edit().putLong("coords_at", v).apply()
+
+    var airError: String?
+        get() = p.getString("air_error", null)
+        set(v) = p.edit().putString("air_error", v).apply()
+
     var lastOk: Long
         get() = p.getLong("last_ok", 0)
         set(v) = p.edit().putLong("last_ok", v).apply()

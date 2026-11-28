@@ -5,7 +5,10 @@ package pl.drpatroleum.pogoda
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Switch
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,10 +100,22 @@ private fun Screen() {
     var sortKey by remember { mutableStateOf(SortKey.TEMP) }
     var asc by remember { mutableStateOf(true) }
     var pick by remember { mutableStateOf<Synop?>(null) }
+    var auto by remember { mutableStateOf(prefs.autoLocation && Locator.hasForeground(ctx)) }
+    var background by remember { mutableStateOf(Locator.hasBackground(ctx)) }
+
+    val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        background = ok || Locator.hasBackground(ctx)
+    }
+    val fgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        auto = ok
+        prefs.autoLocation = ok
+        if (ok) reload++
+    }
 
     LaunchedEffect(reload) {
         loading = true
-        snap = withContext(Dispatchers.IO) { Repo.refresh(ctx) }
+        snap = withContext(Dispatchers.IO) { Repo.refresh(ctx, foreground = true) }
+        myId = prefs.stationId
         Widgets.renderAll(ctx, snap)
         Widgets.scheduleNext(ctx, snap)
         loading = false
@@ -189,6 +204,35 @@ private fun Screen() {
         item {
             Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Ustawienia", style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Najbliższa stacja według lokalizacji")
+                        Text(
+                            if (auto) "Stacja zmienia się sama, gdy jesteś w innym miejscu."
+                            else "Wyłączone: widget pokazuje stację wybraną ręcznie.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = auto, onCheckedChange = { on ->
+                        if (on && !Locator.hasForeground(ctx)) {
+                            fgLauncher.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                        } else {
+                            auto = on
+                            prefs.autoLocation = on
+                            if (on) reload++
+                        }
+                    })
+                }
+                if (auto && !background && Build.VERSION.SDK_INT >= 29) {
+                    Text(
+                        "Teraz stacja zmienia się, gdy otworzysz apkę. Żeby widget robił to sam, w ustawieniach " +
+                            "lokalizacji wybierz „Zezwalaj zawsze”.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(onClick = {
+                        bgLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    }) { Text("Zezwól na lokalizację w tle") }
+                }
                 OutlinedTextField(
                     value = teryt,
                     onValueChange = { v ->
@@ -232,6 +276,8 @@ private fun Screen() {
             },
             confirmButton = {
                 TextButton(onClick = {
+                    prefs.autoLocation = false
+                    auto = false
                     prefs.stationId = s.id
                     prefs.stationName = s.station
                     myId = s.id
@@ -249,8 +295,14 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val s = snap.synop
-            Text("Twoja stacja: ${s?.station ?: fallbackName}", style = MaterialTheme.typography.labelLarge)
+            val dist = snap.distanceKm?.let { " · ${it.roundToInt()} km od Ciebie" } ?: ""
+            Text("Twoja stacja: ${s?.station ?: fallbackName}$dist", style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(Widgets.iconRes(Widgets.wxOf(snap))),
+                    contentDescription = Widgets.wxOf(snap).label,
+                    modifier = Modifier.padding(end = 8.dp).width(56.dp),
+                )
                 Text(Fmt.temp(s?.temp), fontSize = 48.sp, fontWeight = FontWeight.Light)
                 Spacer(Modifier.width(16.dp))
                 Column {
@@ -270,11 +322,14 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             airText(snap.air).takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             if (snap.air == null) {
-                Text("Jakość powietrza: brak danych ze stacji GIOŚ w promieniu 30 km od Tarczyna.",
+                val why = snap.airError ?: "brak stacji GIOŚ z indeksem w promieniu 30 km"
+                Text("Jakość powietrza: brak danych ($why).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            PolandNow.text(snap.all).takeIf { it.isNotBlank() }?.let {
-                Text("Polska teraz: $it", style = MaterialTheme.typography.bodySmall)
+            PolandNow.extremes(snap.all)?.let { (c, w) ->
+                Text("Polska teraz", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
+                Text("↓ ${Fmt.temp(c.temp)}  ${c.station}", style = MaterialTheme.typography.bodyMedium)
+                Text("↑ ${Fmt.temp(w.temp)}  ${w.station}", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

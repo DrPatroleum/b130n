@@ -12,6 +12,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -29,20 +32,27 @@ data class Snapshot(
     val all: List<Synop> = emptyList(),
     val air: Air? = null,
     val history: List<HistPoint> = emptyList(),
+    /** Odległość od telefonu do stacji, gdy stacja jest wybierana automatycznie. */
+    val distanceKm: Double? = null,
+    val airError: String? = null,
+    val coord: Coord? = null,
 )
 
 object Repo {
-    private const val AIR_STATIONS_MAX_AGE_MS = 7L * 24 * 3600 * 1000
+    private const val WEEK_MS = 7L * 24 * 3600 * 1000
 
     /** Pobiera świeże dane i zapisuje je. Przy błędzie zwraca ostatnie zapisane. */
-    fun refresh(ctx: Context): Snapshot {
+    fun refresh(ctx: Context, foreground: Boolean = false): Snapshot {
         val p = Prefs(ctx)
         return try {
             // jedno zapytanie daje wszystkie stacje: i "moją", i ranking, i "Polskę teraz"
             val raw = Imgw.get("https://danepubliczne.imgw.pl/api/data/synop")
             val all = Imgw.parseSynopList(raw)
-            val mine = all.firstOrNull { it.id == p.stationId } ?: Imgw.fetchSynop(p.stationId).first
             p.synopAllJson = raw
+
+            if (p.autoLocation) runCatching { pickNearest(ctx, p, all, foreground) }
+
+            val mine = all.firstOrNull { it.id == p.stationId } ?: Imgw.fetchSynop(p.stationId).first
             p.synopJson = JSONObject().apply {
                 put("id_stacji", mine.id); put("stacja", mine.station); put("data_pomiaru", mine.date)
                 put("godzina_pomiaru", mine.hourUtc.toString())
@@ -57,7 +67,12 @@ object Repo {
             p.setHistory(mine.id, History.toJson(hist))
 
             runCatching { Imgw.fetchWarningsRaw() }.getOrNull()?.let { p.warningsJson = it }
-            runCatching { refreshAir(p) }
+            try {
+                refreshAir(p)
+                p.airError = null
+            } catch (e: Exception) {
+                p.airError = "GIOŚ: " + (e.message ?: e.javaClass.simpleName)
+            }
             p.lastOk = System.currentTimeMillis()
             cached(ctx)
         } catch (e: Exception) {
@@ -65,24 +80,57 @@ object Repo {
         }
     }
 
-    /** Indeks z najbliższej stacji GIOŚ, która go ma (w promieniu 30 km od Tarczyna). */
+    /** Ustawia jako "moją" stację synoptyczną najbliższą telefonowi. */
+    private fun pickNearest(ctx: Context, p: Prefs, all: List<Synop>, foreground: Boolean) {
+        if (foreground || Locator.hasBackground(ctx)) Locator.update(ctx, allowFresh = true)
+        if (!p.hasLocation) return
+        if (p.coordsJson == null || System.currentTimeMillis() - p.coordsAt > WEEK_MS) {
+            val meteo = Imgw.get("https://danepubliczne.imgw.pl/api/data/meteo")
+            val coords = StationCoords.fromMeteo(meteo, all.map { it.id })
+            if (coords.isNotEmpty()) {
+                p.coordsJson = StationCoords.toJson(coords)
+                p.coordsAt = System.currentTimeMillis()
+            }
+        }
+        // tylko stacje, które mają aktualną temperaturę
+        val newest = all.mapNotNull { it.localTime() }.maxOrNull()
+        val usable = all.filter { it.temp != null && it.localTime() == newest }.map { it.id }.toSet()
+        val (id, _) = StationCoords.nearest(StationCoords.fromJson(p.coordsJson), p.lat, p.lon, usable) ?: return
+        val st = all.first { it.id == id }
+        p.stationId = st.id
+        p.stationName = st.station
+    }
+
+    /** Indeks z najbliższej stacji GIOŚ, która go ma (w promieniu 30 km od telefonu albo od Tarczyna). */
     private fun refreshAir(p: Prefs) {
-        val stale = System.currentTimeMillis() - p.airStationsAt > AIR_STATIONS_MAX_AGE_MS
-        if (p.airStationsJson == null || stale) {
+        if (p.airStationsJson == null || System.currentTimeMillis() - p.airStationsAt > WEEK_MS) {
             p.airStationsJson = Imgw.get("https://api.gios.gov.pl/pjp-api/v1/rest/station/findAll?page=0&size=500")
             p.airStationsAt = System.currentTimeMillis()
         }
-        val near = Gios.nearby(Gios.parseStations(p.airStationsJson!!)).take(3)
+        val (lat, lon) = if (p.autoLocation && p.hasLocation) p.lat to p.lon else Gios.HOME_LAT to Gios.HOME_LON
+        val stations = Gios.parseStations(p.airStationsJson!!)
+        if (stations.isEmpty()) {
+            p.airStationsJson = null
+            throw RuntimeException("pusta lista stacji")
+        }
+        val near = Gios.nearby(stations, lat, lon).take(3)
         if (near.isEmpty()) {
             p.airLine = null
             return
         }
         var best: Air? = null
+        var lastError: Exception? = null
         for ((st, km) in near) {
-            val air = runCatching { Gios.parseIndex(Gios.fetchIndexRaw(st.id), st, km) }.getOrNull() ?: continue
+            val air = try {
+                Gios.parseIndex(Gios.fetchIndexRaw(st.id), st, km)
+            } catch (e: Exception) {
+                lastError = e
+                null
+            } ?: continue
             if (best == null) best = air
             if (air.value != null) { best = air; break }
         }
+        if (best == null && lastError != null) throw lastError
         p.airLine = best?.let {
             JSONObject().apply {
                 put("name", it.stationName); put("km", it.distanceKm); put("value", it.value ?: -1)
@@ -103,7 +151,11 @@ object Repo {
             }.getOrNull()
         }
         val hist = History.merge(History.fromJson(p.history(p.stationId)), null, nowSec())
-        return Snapshot(synop, warnings(p), null, p.lastOk, all, air, hist)
+        val coord = StationCoords.fromJson(p.coordsJson)[p.stationId]
+        val dist = if (p.autoLocation && p.hasLocation && coord != null) {
+            Gios.distanceKm(p.lat, p.lon, coord.lat, coord.lon)
+        } else null
+        return Snapshot(synop, warnings(p), null, p.lastOk, all, air, hist, dist, p.airError, coord)
     }
 
     private fun warnings(p: Prefs): List<Warning> =
@@ -114,7 +166,7 @@ object Repo {
 
 // ================================================================ widgety
 
-/** Wspólna logika trzech rozmiarów widgetu. */
+/** Wspólna logika wszystkich rozmiarów widgetu. */
 abstract class BaseWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -123,6 +175,10 @@ abstract class BaseWidget : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         Widgets.renderAll(context, Repo.cached(context), loading = true)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        Widgets.renderAll(context, Repo.cached(context))
     }
 
     override fun onDisabled(context: Context) {
@@ -140,18 +196,22 @@ abstract class BaseWidget : AppWidgetProvider() {
     }
 }
 
-/** Średni, 4×2: pomiar, ostrzeżenie, "Polska teraz", jakość powietrza. */
+/** Główny widget: sam dopasowuje układ do rozmiaru (niski bez wykresu, wysoki z wykresem). */
 class PogodaWidget : BaseWidget()
 
-/** Mały, 2×1: temperatura i znacznik ostrzeżenia. */
+/** Mały, 2×1: ikona, temperatura, godzina. */
 class PogodaWidgetSmall : BaseWidget()
 
-/** Duży, 4×3: wszystko plus wykres temperatury z ostatniej doby. */
+/** Duży: ten sam widget co główny, domyślnie wysoki (z wykresem). */
 class PogodaWidgetLarge : BaseWidget()
 
 object Widgets {
     const val ACTION_REFRESH = "pl.drpatroleum.pogoda.REFRESH"
     private val hm = DateTimeFormatter.ofPattern("HH:mm").withZone(WARSAW)
+
+    /** Progi wysokości (dp): niżej tylko pomiar, od MID dochodzi "Polska teraz" i powietrze, od TALL wykres. */
+    private const val MID_DP = 165f
+    private const val TALL_DP = 250f
 
     private fun ids(ctx: Context, cls: Class<*>): IntArray =
         AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, cls))
@@ -200,10 +260,31 @@ object Widgets {
         else -> ""
     }
 
+    private fun stationLabel(s: Snapshot, fallback: String): String {
+        val name = s.synop?.station?.ifBlank { null } ?: fallback
+        return s.distanceKm?.let { "$name · ${it.toInt()} km" } ?: name
+    }
+
     private fun warningText(s: Snapshot): String? {
         if (s.warnings.isEmpty()) return null
         val more = if (s.warnings.size > 1) " (+${s.warnings.size - 1})" else ""
         return Fmt.warningShort(s.warnings.first()) + more
+    }
+
+    fun iconRes(wx: Wx): Int = when (wx) {
+        Wx.RAIN -> R.drawable.wx_rain
+        Wx.SNOW -> R.drawable.wx_snow
+        Wx.SLEET -> R.drawable.wx_sleet
+        Wx.WIND -> R.drawable.wx_wind
+        Wx.FROST -> R.drawable.wx_frost
+        Wx.HEAT -> R.drawable.wx_heat
+        Wx.DAY -> R.drawable.wx_day
+        Wx.NIGHT -> R.drawable.wx_night
+    }
+
+    fun wxOf(s: Snapshot): Wx {
+        val c = s.coord ?: Coord(Gios.HOME_LAT, Gios.HOME_LON)
+        return Wx.of(s.synop, Sun.isDay(ZonedDateTime.now(WARSAW), c.lat, c.lon))
     }
 
     private fun setOptional(v: RemoteViews, id: Int, text: String?) {
@@ -217,49 +298,78 @@ object Widgets {
 
     fun renderAll(context: Context, s: Snapshot, loading: Boolean = false) {
         val mgr = AppWidgetManager.getInstance(context)
-        val name = s.synop?.station?.ifBlank { null } ?: Prefs(context).stationName
-        val syn = s.synop
+        val label = stationLabel(s, Prefs(context).stationName)
+        val wx = wxOf(s)
 
         ids(context, PogodaWidgetSmall::class.java).takeIf { it.isNotEmpty() }?.let { ids ->
             val v = RemoteViews(context.packageName, R.layout.widget_small)
-            v.setTextViewText(R.id.station, name)
-            v.setTextViewText(R.id.temp, Fmt.temp(syn?.temp))
-            setOptional(v, R.id.feels, Feels.text(syn))
+            v.setImageViewResource(R.id.icon, iconRes(wx))
+            v.setTextViewText(R.id.station, label)
+            v.setTextViewText(R.id.temp, Fmt.temp(s.synop?.temp))
+            setOptional(v, R.id.feels, Feels.text(s.synop))
             v.setViewVisibility(R.id.warn_icon, if (s.warnings.isEmpty()) View.GONE else View.VISIBLE)
             v.setOnClickPendingIntent(R.id.root, openIntent(context))
             mgr.updateAppWidget(ids, v)
         }
 
-        for ((cls, layout) in listOf(PogodaWidget::class.java to R.layout.widget, PogodaWidgetLarge::class.java to R.layout.widget_large)) {
-            val ids = ids(context, cls)
-            if (ids.isEmpty()) continue
-            val v = RemoteViews(context.packageName, layout)
-            v.setTextViewText(R.id.station, name)
-            v.setTextViewText(R.id.temp, Fmt.temp(syn?.temp))
-            setOptional(v, R.id.feels, Feels.text(syn))
-            v.setTextViewText(R.id.wind, Fmt.wind(syn?.windMs, syn?.windDir))
-            v.setTextViewText(R.id.humidity, Fmt.humidity(syn?.humidity) + " · " + Fmt.pressure(syn?.pressure))
-            v.setTextViewText(R.id.rain, Fmt.rain(syn?.rain))
-            setOptional(v, R.id.warning, warningText(s))
-            setOptional(v, R.id.poland, PolandNow.text(s.all).ifBlank { null }?.let { "Polska: $it" })
-            setOptional(v, R.id.air, airText(s.air))
-            v.setTextViewText(R.id.status, status(s, loading))
-            if (layout == R.layout.widget_large) {
-                val pts = History.last(s.history, 24, Repo.nowSec())
-                val bmp = chartBitmap(context, pts)
-                if (bmp != null) {
-                    v.setImageViewBitmap(R.id.chart, bmp)
-                    v.setViewVisibility(R.id.chart, View.VISIBLE)
-                    v.setViewVisibility(R.id.chart_empty, View.GONE)
+        val short by lazy { build(context, s, loading, label, wx, Mode.SHORT) }
+        val mid by lazy { build(context, s, loading, label, wx, Mode.MID) }
+        val tall by lazy { build(context, s, loading, label, wx, Mode.TALL) }
+        for (cls in listOf(PogodaWidget::class.java, PogodaWidgetLarge::class.java)) {
+            for (id in ids(context, cls)) {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    // launcher sam wybiera układ pasujący do aktualnego rozmiaru widgetu
+                    mgr.updateAppWidget(id, RemoteViews(mapOf(
+                        SizeF(180f, 90f) to short, SizeF(180f, MID_DP) to mid, SizeF(180f, TALL_DP) to tall,
+                    )))
                 } else {
-                    v.setViewVisibility(R.id.chart, View.GONE)
-                    v.setViewVisibility(R.id.chart_empty, View.VISIBLE)
+                    val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                    mgr.updateAppWidget(id, when {
+                        h >= TALL_DP -> tall
+                        h >= MID_DP -> mid
+                        else -> short
+                    })
                 }
             }
-            v.setOnClickPendingIntent(R.id.root, openIntent(context))
-            v.setOnClickPendingIntent(R.id.refresh, refreshIntent(context))
-            mgr.updateAppWidget(ids, v)
         }
+    }
+
+    private enum class Mode { SHORT, MID, TALL }
+
+    private fun build(context: Context, s: Snapshot, loading: Boolean, label: String, wx: Wx, mode: Mode): RemoteViews {
+        val tall = mode == Mode.TALL
+        val syn = s.synop
+        val v = RemoteViews(context.packageName, if (tall) R.layout.widget_large else R.layout.widget)
+        v.setImageViewResource(R.id.icon, iconRes(wx))
+        v.setTextViewText(R.id.station, label)
+        v.setTextViewText(R.id.temp, Fmt.temp(syn?.temp))
+        setOptional(v, R.id.feels, Feels.text(syn))
+        v.setTextViewText(R.id.wind, Fmt.wind(syn?.windMs, syn?.windDir))
+        v.setTextViewText(R.id.humidity, Fmt.humidity(syn?.humidity))
+        v.setTextViewText(R.id.pressure, Fmt.pressure(syn?.pressure))
+        v.setTextViewText(R.id.rain, Fmt.rain(syn?.rain))
+        setOptional(v, R.id.warning, warningText(s))
+        val ext = PolandNow.extremes(s.all)
+        setOptional(v, R.id.cold, ext?.let { "↓ ${Fmt.temp(it.first.temp)}  ${it.first.station}" })
+        setOptional(v, R.id.warm, ext?.let { "↑ ${Fmt.temp(it.second.temp)}  ${it.second.station}" })
+        v.setViewVisibility(R.id.poland_label, if (ext == null) View.GONE else View.VISIBLE)
+        setOptional(v, R.id.air, airText(s.air))
+        v.setTextViewText(R.id.status, status(s, loading))
+        if (mode == Mode.SHORT) v.setViewVisibility(R.id.poland_block, View.GONE)
+        if (tall) {
+            val bmp = chartBitmap(context, History.last(s.history, 24, Repo.nowSec()))
+            if (bmp != null) {
+                v.setImageViewBitmap(R.id.chart, bmp)
+                v.setViewVisibility(R.id.chart, View.VISIBLE)
+                v.setViewVisibility(R.id.chart_empty, View.GONE)
+            } else {
+                v.setViewVisibility(R.id.chart, View.GONE)
+                v.setViewVisibility(R.id.chart_empty, View.VISIBLE)
+            }
+        }
+        v.setOnClickPendingIntent(R.id.root, openIntent(context))
+        v.setOnClickPendingIntent(R.id.refresh, refreshIntent(context))
+        return v
     }
 
     /** Prosty wykres temperatury z ostatniej doby jako obrazek do widgetu. */
@@ -267,21 +377,21 @@ object Widgets {
         val data = pts.filter { it.temp != null }
         if (data.size < 2) return null
         val w = 640
-        val h = 150
+        val h = 170
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val lineColor = context.getColor(R.color.widget_accent)
         val textColor = context.getColor(R.color.widget_text_secondary)
-        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lineColor; strokeWidth = 4f; style = Paint.Style.STROKE }
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor; textSize = 22f }
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lineColor; strokeWidth = 5f; style = Paint.Style.STROKE }
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor; textSize = 24f }
         val min = data.minOf { it.temp!! }
         val max = data.maxOf { it.temp!! }
         val span = (max - min).coerceAtLeast(1.0)
         val t0 = data.first().t
         val t1 = data.last().t
-        val top = 26f
-        val bottom = h - 26f
-        val left = 70f
+        val top = 28f
+        val bottom = h - 30f
+        val left = 78f
         val right = w - 8f
         fun x(t: Long) = left + (right - left) * ((t - t0).toFloat() / (t1 - t0).coerceAtLeast(1))
         fun y(v: Double) = (bottom - (bottom - top) * ((v - min) / span)).toFloat()

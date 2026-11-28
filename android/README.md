@@ -15,12 +15,22 @@ do rozporządzenia MPiPS z 29.01.2013 r. w brzmieniu od 29.11.2022 r. (`Rates.kt
 
 ## Pogoda IMGW (moduł `pogoda/`)
 
-Widgety na ekran główny w trzech rozmiarach:
+Widgety na ekran główny:
 
-- mały (2×1): temperatura, odczuwalna i znacznik ostrzeżenia,
-- średni (4×2): pomiar ze stacji IMGW, odczuwalna, ostrzeżenie dla powiatu, najzimniejsze i najcieplejsze
-  miejsce w Polsce, jakość powietrza,
-- duży (4×3): to samo plus wykres temperatury z ostatniej doby.
+- mały (2×1): kolorowa ikona pogody, temperatura, odczuwalna, godzina i znacznik ostrzeżenia,
+- główny (od 4×2): sam dopasowuje układ do rozmiaru. Niski pokazuje ikonę, temperaturę, odczuwalną, wiatr,
+  wilgotność, ciśnienie, opad, godzinę i ostrzeżenie. Wyższy dokłada „Polska teraz” (najzimniej i najcieplej,
+  jedno pod drugim) i jakość powietrza. Najwyższy dokłada datę i wykres temperatury z ostatniej doby,
+- duży: ten sam widget co główny, domyślnie wysoki.
+
+Ikona pogody wynika z danych IMGW: opad (deszcz, śnieg albo deszcz ze śniegiem zależnie od temperatury),
+silny wiatr, silny mróz, upał, a poza tym dzień albo noc (wschód i zachód Słońca liczone dla stacji).
+Stacje synoptyczne nie podają zachmurzenia, więc ikona nie odróżnia słońca od pochmurnego nieba.
+
+Najbliższa stacja według lokalizacji (opcjonalnie, w ustawieniach apki): apka bierze przybliżoną lokalizację
+telefonu i wybiera najbliższą stację synoptyczną z aktualnym pomiarem. Współrzędne stacji pochodzą z listy
+stacji automatycznych IMGW (`/api/data/meteo`, pobierana raz w tygodniu). Bez zgody na lokalizację w tle stacja
+zmienia się przy otwarciu apki, ze zgodą także w samym widgecie.
 
 Dotknięcie widgetu otwiera apkę: Twoja stacja, wykresy temperatury, ciśnienia i opadu z ostatnich 24/48/72 h,
 ostrzeżenia z pełną treścią i lista wszystkich stacji IMGW sortowana po temperaturze, opadzie, wietrze,
