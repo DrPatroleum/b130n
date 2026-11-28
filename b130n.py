@@ -1606,12 +1606,12 @@ class DietyKrajowe(tk.Toplevel):
     def rycz_nocleg(self):
         try:
             s_rok = int(self.cal_start.get_date()[-4:])
-            s_miesiac = int(self.cal_start.get_date()[4:5])
+            s_miesiac = int(self.cal_start.get_date()[3:5])
             s_dzien = int(self.cal_start.get_date()[:2])
             s_godzina = int(self.wybor_godziny_startu.get())
             s_minuta = int(self.wybor_minuty_startu.get())
             k_rok = int(self.cal_koniec.get_date()[-4:])
-            k_miesiac = int(self.cal_koniec.get_date()[4:5])
+            k_miesiac = int(self.cal_koniec.get_date()[3:5])
             k_dzien = int(self.cal_koniec.get_date()[:2])
             k_godzina = int(self.wybor_godziny_konca.get())
             k_minuta = int(self.wybor_minuty_konca.get())
@@ -1688,12 +1688,12 @@ class DietyKrajowe(tk.Toplevel):
     def rycz_komunikacja(self):
         try:
             s_rok = int(self.cal_start.get_date()[-4:])
-            s_miesiac = int(self.cal_start.get_date()[4:5])
+            s_miesiac = int(self.cal_start.get_date()[3:5])
             s_dzien = int(self.cal_start.get_date()[:2])
             s_godzina = int(self.wybor_godziny_startu.get())
             s_minuta = int(self.wybor_minuty_startu.get())
             k_rok = int(self.cal_koniec.get_date()[-4:])
-            k_miesiac = int(self.cal_koniec.get_date()[4:5])
+            k_miesiac = int(self.cal_koniec.get_date()[3:5])
             k_dzien = int(self.cal_koniec.get_date()[:2])
             k_godzina = int(self.wybor_godziny_konca.get())
             k_minuta = int(self.wybor_minuty_konca.get())
@@ -1767,24 +1767,32 @@ class DietyKrajowe(tk.Toplevel):
 
         dieta = 45
 
+        # Liczymy na minutach, żeby nie gubić niepełnych godzin
+        # (np. doba + 10 minut to też rozpoczęta kolejna doba).
+        reszta_minut = int(round(tmins)) - liczba_dni*24*60
+        liczba_godzin = reszta_minut // 60
+        liczba_minut = reszta_minut % 60
+
         if liczba_dni == 0:
-            liczba_minut = tmins - (liczba_godzin*60)
+            # Podróż do 1 doby: mniej niż 8 h - brak, 8-12 h - 50%,
+            # ponad 12 h - 100%
             nalezna_dieta_dzien = 0
-            if liczba_godzin < 8:
+            if reszta_minut < 8*60:
                 nalezna_dieta_godz = 0
-            if 8 <= liczba_godzin < 12:
-                nalezna_dieta_godz = 22.5
-            if liczba_godzin >= 12:
-                nalezna_dieta_godz = 45
+            elif reszta_minut <= 12*60:
+                nalezna_dieta_godz = dieta / 2
+            else:
+                nalezna_dieta_godz = dieta
         else:
-            liczba_minut = tmins - (liczba_godzin*60) - (liczba_dni*24*60)
+            # Podróż ponad dobę: za każdą rozpoczętą dobę do 8 h - 50%,
+            # ponad 8 h - 100%
             nalezna_dieta_dzien = liczba_dni*dieta
-            if liczba_godzin == 0:
+            if reszta_minut == 0:
                 nalezna_dieta_godz = 0
-            if 0 < liczba_godzin < 8:
-                nalezna_dieta_godz = 22.5
-            if liczba_godzin >= 8:
-                nalezna_dieta_godz = 45
+            elif reszta_minut <= 8*60:
+                nalezna_dieta_godz = dieta / 2
+            else:
+                nalezna_dieta_godz = dieta
 
         try:
             sniadanie = int(self.ilosc_sniadaniedk.get()) * 11.25
