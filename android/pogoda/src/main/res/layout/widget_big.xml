@@ -61,18 +61,6 @@
                 android:textColor="@color/widget_text_secondary"
                 android:textSize="15sp" />
 
-            <Chronometer
-                android:id="@+id/sun"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:countDown="true"
-                android:drawableStart="@drawable/b_sunrise"
-                android:drawablePadding="5dp"
-                android:fontFeatureSettings="tnum"
-                android:maxLines="1"
-                android:textColor="@color/widget_sun"
-                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -136,17 +124,73 @@
         android:drawableStart="@drawable/b_pressure"
         android:text="ciśnienie bardzo wysokie" />
 
-    <TextView
-        android:id="@+id/humidity"
-        style="@style/WidgetBigValueText"
-        android:drawableStart="@drawable/b_humidity"
-        android:text="wilgotność 62%" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/rain"
-        style="@style/WidgetBigValueText"
-        android:drawableStart="@drawable/b_rain"
-        android:text="bez opadów" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+
+            <TextView
+                android:id="@+id/humidity"
+                style="@style/WidgetBigValueText"
+                android:drawableStart="@drawable/b_humidity"
+                android:text="wilgotność 62%" />
+
+            <TextView
+                android:id="@+id/rain"
+                style="@style/WidgetBigValueText"
+                android:drawableStart="@drawable/b_rain"
+                android:text="bez opadów" />
+        </LinearLayout>
+
+        <!-- blok "Słońce": stała pozycja przy prawej krawędzi, więc tykające sekundy niczego nie przesuwają -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:layout_marginStart="8dp"
+            android:gravity="end"
+            android:orientation="vertical">
+
+            <Chronometer
+                android:id="@+id/sun"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:countDown="true"
+                android:drawableStart="@drawable/b_sunrise"
+                android:drawablePadding="5dp"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:textColor="@color/widget_sun"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/sun_times"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:text="wschód 07:17 · zachód 15:32"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/day_length"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="dzień 8 h 15 min"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
 
     <FrameLayout
         android:layout_width="match_parent"

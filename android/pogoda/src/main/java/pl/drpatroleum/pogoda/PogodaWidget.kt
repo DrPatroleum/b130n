@@ -326,6 +326,12 @@ object Widgets {
         } else {
             v.setViewVisibility(R.id.sun, View.GONE)
         }
+        if (big) {
+            val t = SunCalc.times(java.time.LocalDate.now(WARSAW), c.lat, c.lon)
+            val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+            v.setTextViewText(R.id.sun_times, t?.let { "wschód ${it.rise.format(hm)} · zachód ${it.set.format(hm)}" } ?: "")
+            v.setTextViewText(R.id.day_length, t?.let { "dzień ${SunCalc.duration(it.dayLength)}" } ?: "")
+        }
 
         v.setOnClickPendingIntent(R.id.root, openIntent(context))
         v.setOnClickPendingIntent(R.id.icon, refreshIntent(context))
