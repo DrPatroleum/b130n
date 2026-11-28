@@ -1,4 +1,4 @@
-# Diety (Android)
+# Apki na Androida: Diety i Pogoda IMGW
 
 Kalkulator diet krajowych i zagranicznych z b130n w wersji na telefon.
 
@@ -12,3 +12,28 @@ Lokalnie: otwórz katalog `android/` w Android Studio albo `./gradlew assembleRe
 
 Stawki: dieta krajowa 45 zł (od 01.01.2023, można zmienić w apce), diety zagraniczne wg załącznika
 do rozporządzenia MPiPS z 29.01.2013 r. w brzmieniu od 29.11.2022 r. (`Rates.kt`).
+
+## Pogoda IMGW (moduł `pogoda/`)
+
+Widgety na ekran główny w trzech rozmiarach:
+
+- mały (2×1): temperatura, odczuwalna i znacznik ostrzeżenia,
+- średni (4×2): pomiar ze stacji IMGW, odczuwalna, ostrzeżenie dla powiatu, najzimniejsze i najcieplejsze
+  miejsce w Polsce, jakość powietrza,
+- duży (4×3): to samo plus wykres temperatury z ostatniej doby.
+
+Dotknięcie widgetu otwiera apkę: Twoja stacja, wykresy temperatury, ciśnienia i opadu z ostatnich 24/48/72 h,
+ostrzeżenia z pełną treścią i lista wszystkich stacji IMGW sortowana po temperaturze, opadzie, wietrze,
+wilgotności, ciśnieniu albo nazwie (dotknięcie stacji ustawia ją w widgecie).
+
+Domyślnie stacja Warszawa i powiat piaseczyński (TERYT 1418), oba do zmiany w apce.
+
+Pobieranie: Releases, wydanie „Pogoda IMGW na Androida (najnowsza wersja)”, plik `Pogoda.apk`.
+
+Dane:
+- IMGW: `danepubliczne.imgw.pl/api/data/synop` i `/warningsmeteo`. Pomiary są co pełną godzinę, widget pobiera
+  je o xx:20, a jeśli nowego pomiaru jeszcze nie ma, ponawia po 20 minutach.
+- GIOŚ (nowe API v1): `api.gios.gov.pl/pjp-api/v1/rest/station/findAll` i `/aqindex/getIndex/{id}`. Brany jest
+  indeks z najbliższej stacji w promieniu 30 km od Tarczyna, która go ma.
+- Historia do wykresów to pomiary Twojej stacji zapisywane przez apkę przy każdym odświeżeniu (72 h wstecz).
+- Odczuwalna: wskaźnik chłodu wiatru (T ≤ 10°C, wiatr > 4,8 km/h) albo wskaźnik upału (T ≥ 27°C, wilgotność ≥ 40%).

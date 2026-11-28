@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Pogoda IMGW</string>
+    <string name="widget_name">Pogoda IMGW</string>
+    <string name="widget_description">Temperatura, wiatr i ostrzeżenia IMGW dla powiatu</string>
+    <string name="widget_small_name">Pogoda IMGW (mały)</string>
+    <string name="widget_small_description">Temperatura i znacznik ostrzeżenia IMGW</string>
+    <string name="widget_large_name">Pogoda IMGW (duży)</string>
+    <string name="widget_large_description">Pomiar, ostrzeżenia, jakość powietrza i wykres temperatury z ostatniej doby</string>
+    <string name="refresh">Odśwież</string>
+</resources>

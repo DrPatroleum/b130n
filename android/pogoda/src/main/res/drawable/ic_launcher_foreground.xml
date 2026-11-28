@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- słońce -->
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M44,44m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <!-- chmura -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,72 L70,72 Q78,72 78,64 Q78,56 70,56 Q69,46 59,46 Q51,46 48,53 Q40,53 38,60 Q32,61 32,66 Q32,72 40,72 Z" />
+</vector>
