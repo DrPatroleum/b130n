@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- uchwyt walizki -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:pathData="M45,40 L45,34 Q45,31 48,31 L60,31 Q63,31 63,34 L63,40" />
+    <!-- korpus -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,40 L74,40 Q78,40 78,44 L78,72 Q78,76 74,76 L34,76 Q30,76 30,72 L30,44 Q30,40 34,40 Z" />
+    <!-- pasek -->
+    <path
+        android:fillColor="#1E5AA8"
+        android:pathData="M30,53 L78,53 L78,57 L30,57 Z" />
+    <path
+        android:fillColor="#1E5AA8"
+        android:pathData="M50,50 L58,50 L58,60 L50,60 Z" />
+</vector>

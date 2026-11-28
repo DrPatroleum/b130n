@@ -2462,27 +2462,26 @@ class DietyZagraniczne(tk.Toplevel):
         thrs = tsecs/(60*60)
         tmins = tsecs/60
         liczba_dni = int(thrs // 24)
-        liczba_godzin = int(thrs) - int(liczba_dni*24)
-
-        if liczba_dni == 0:
-            liczba_minut = tmins - (liczba_godzin*60)
-            nalezna_dieta_dzien = 0
-        else:
-            liczba_minut = tmins - (liczba_godzin*60) - (liczba_dni*24*60)
-            nalezna_dieta_dzien = liczba_dni*dieta
+        # Liczymy na minutach, żeby nie gubić niepełnych godzin
+        reszta_minut = int(round(tmins)) - liczba_dni*24*60
+        liczba_godzin = reszta_minut // 60
+        liczba_minut = reszta_minut % 60
+        nalezna_dieta_dzien = liczba_dni*dieta
 
         liczba_dni_naleznosc = liczba_dni
-        
-        if liczba_godzin == 0:
+
+        # Za każdą rozpoczętą dobę: do 8 h - 1/3, ponad 8 do 12 h - 1/2,
+        # ponad 12 h - pełna dieta
+        if reszta_minut == 0:
             nalezna_dieta_godz = 0
             wysokosc_stawki = "0"
-        if 0 < liczba_godzin < 8:
+        elif reszta_minut <= 8*60:
             nalezna_dieta_godz = dieta/3
             wysokosc_stawki = "1/3"
-        if 8 <= liczba_godzin < 12:
+        elif reszta_minut <= 12*60:
             nalezna_dieta_godz = dieta * 0.5
             wysokosc_stawki = "1/2"
-        if liczba_godzin >= 12:
+        else:
             nalezna_dieta_dzien = nalezna_dieta_dzien + dieta
             liczba_dni_naleznosc +=1
             nalezna_dieta_godz = 0
