@@ -5,73 +5,87 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:paddingStart="16dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/station"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Warszawa"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="13sp" />
-
-        <TextClock
-            android:id="@+id/date"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:format12Hour="EEE, d MMM"
-            android:format24Hour="EEE, d MMM"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="13sp" />
 
         <TextClock
             android:id="@+id/clock"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
             android:format12Hour="HH:mm"
             android:format24Hour="HH:mm"
             android:includeFontPadding="false"
             android:textColor="@color/widget_text"
-            android:textSize="30sp" />
+            android:textSize="64sp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextClock
+                android:id="@+id/day"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:format12Hour="EEEE"
+                android:format24Hour="EEEE"
+                android:maxLines="1"
+                android:textColor="@color/widget_text"
+                android:textSize="19sp" />
+
+            <TextClock
+                android:id="@+id/date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:format12Hour="d MMMM"
+                android:format24Hour="d MMMM"
+                android:maxLines="1"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="15sp" />
+        </LinearLayout>
 
         <ImageView
             android:id="@+id/refresh"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
-            android:layout_marginStart="4dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_gravity="top"
             android:contentDescription="@string/refresh"
-            android:padding="5dp"
+            android:padding="6dp"
             android:src="@drawable/ic_refresh" />
     </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <ImageView
             android:id="@+id/icon"
-            android:layout_width="60dp"
-            android:layout_height="60dp"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
             android:contentDescription="Ikona pogody"
             android:src="@drawable/wx_day" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="8dp"
             android:orientation="vertical">
 
             <TextView
@@ -89,14 +103,14 @@
                 android:layout_height="wrap_content"
                 android:text="odczuwalna −7°"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="16dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -133,15 +147,16 @@
         android:paddingBottom="4dp"
         android:text="⚠ Silny mróz (st. 1) do 29.11 08:00"
         android:textColor="@color/widget_warning_text"
-        android:textSize="12sp"
+        android:textSize="13sp"
         android:visibility="gone" />
 
     <ImageView
         android:id="@+id/chart"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_weight="1"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
+        android:layout_weight="3"
         android:contentDescription="Wykres temperatury z ostatniej doby"
         android:scaleType="fitXY"
         android:visibility="gone" />
@@ -150,7 +165,7 @@
         android:id="@+id/chart_empty"
         style="@style/WidgetSmallText"
         android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_weight="3"
         android:gravity="center"
         android:maxLines="3"
         android:text="Wykres temperatury z ostatniej doby pojawi się po kilku godzinach zbierania pomiarów." />
@@ -159,7 +174,6 @@
         android:id="@+id/poland_block"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
         android:orientation="vertical">
 
         <TextView
@@ -176,18 +190,25 @@
             android:id="@+id/warm"
             style="@style/WidgetExtremeText"
             android:text="↑ −0,5°  Legnica" />
-
-        <TextView
-            android:id="@+id/air"
-            style="@style/WidgetSmallText"
-            android:layout_marginTop="3dp"
-            android:text="powietrze: dobry (Belsk-IGPAN, 16 km)"
-            android:visibility="gone" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/status"
-        style="@style/WidgetSmallText"
-        android:layout_marginTop="2dp"
-        android:text="pomiar 15:00" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/station"
+            style="@style/WidgetSmallText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="Warszawa" />
+
+        <TextView
+            android:id="@+id/status"
+            style="@style/WidgetSmallText"
+            android:layout_width="wrap_content"
+            android:text="pomiar 15:00" />
+    </LinearLayout>
 </LinearLayout>

@@ -209,9 +209,9 @@ object Widgets {
     const val ACTION_REFRESH = "pl.drpatroleum.pogoda.REFRESH"
     private val hm = DateTimeFormatter.ofPattern("HH:mm").withZone(WARSAW)
 
-    /** Progi wysokości (dp): niżej tylko pomiar, od MID dochodzi "Polska teraz" i powietrze, od TALL wykres. */
-    private const val MID_DP = 165f
-    private const val TALL_DP = 250f
+    /** Progi wysokości (dp): niżej zegar i pomiar, od MID dochodzi "Polska teraz", od TALL wykres. */
+    private const val MID_DP = 200f
+    private const val TALL_DP = 300f
 
     private fun ids(ctx: Context, cls: Class<*>): IntArray =
         AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, cls))
@@ -353,7 +353,6 @@ object Widgets {
         setOptional(v, R.id.cold, ext?.let { "↓ ${Fmt.temp(it.first.temp)}  ${it.first.station}" })
         setOptional(v, R.id.warm, ext?.let { "↑ ${Fmt.temp(it.second.temp)}  ${it.second.station}" })
         v.setViewVisibility(R.id.poland_label, if (ext == null) View.GONE else View.VISIBLE)
-        setOptional(v, R.id.air, airText(s.air))
         v.setTextViewText(R.id.status, status(s, loading))
         if (mode == Mode.SHORT) v.setViewVisibility(R.id.poland_block, View.GONE)
         if (tall) {

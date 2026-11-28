@@ -17,10 +17,11 @@ do rozporządzenia MPiPS z 29.01.2013 r. w brzmieniu od 29.11.2022 r. (`Rates.kt
 
 Widgety na ekran główny:
 
-- mały (2×1): kolorowa ikona pogody, temperatura, odczuwalna, godzina i znacznik ostrzeżenia,
-- główny (od 4×2): sam dopasowuje układ do rozmiaru. Niski pokazuje ikonę, temperaturę, odczuwalną, wiatr,
-  wilgotność, ciśnienie, opad, godzinę i ostrzeżenie. Wyższy dokłada „Polska teraz” (najzimniej i najcieplej,
-  jedno pod drugim) i jakość powietrza. Najwyższy dokłada datę i wykres temperatury z ostatniej doby,
+- mały (3×1): duży zegar z datą, ikona pogody, temperatura i znacznik ostrzeżenia,
+- główny (od 4×2): duży zegar z dniem tygodnia i datą, ikona, temperatura, odczuwalna, wiatr, wilgotność,
+  ciśnienie, opad i ostrzeżenie. Sam dopasowuje układ do rozmiaru: wyższy dokłada „Polska teraz” (najzimniej
+  i najcieplej, jedno pod drugim), najwyższy także wykres temperatury z ostatniej doby. Jakość powietrza jest
+  w apce, nie na widgecie,
 - duży: ten sam widget co główny, domyślnie wysoki.
 
 Ikona pogody wynika z danych IMGW: opad (deszcz, śnieg albo deszcz ze śniegiem zależnie od temperatury),
