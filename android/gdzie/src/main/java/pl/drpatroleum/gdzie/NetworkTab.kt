@@ -48,7 +48,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,7 +56,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -94,11 +92,10 @@ private fun CellPart(live: Live) {
     var cells by remember { mutableStateOf<List<Cell>?>(null) }
     var key by remember { mutableStateOf(prefs.getString("ocidKey", "") ?: "") }
     var keyDraft by remember { mutableStateOf(key) }
-    var mast by remember { mutableStateOf<Cells.Mast?>(null) }
-    var mastFor by remember { mutableStateOf<String?>(null) }
-    var mastMsg by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    var showKey by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    // wyniki wyszukiwania masztów, żeby nie pytać bazy co 3 sekundy o tę samą komórkę
+    val found = remember { mutableStateMapOf<String, Result<Cells.Mast>>() }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -110,6 +107,13 @@ private fun CellPart(live: Live) {
     val list = cells
     val serving = list?.firstOrNull { it.registered }
     val others = list.orEmpty().filter { it !== serving }
+    val servingKey = serving?.key
+
+    LaunchedEffect(servingKey, key, retry) {
+        val c = serving ?: return@LaunchedEffect
+        if (found[c.key]?.isSuccess == true) return@LaunchedEffect
+        found[c.key] = Cells.locateAuto(key, c)
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -131,35 +135,16 @@ private fun CellPart(live: Live) {
                 val d = serving.distanceM
                 if (d != null) InfoRow("Odległość", "ok. ${Fmt.distance(d.toDouble())}",
                     "Wyliczona z opóźnienia sygnału (Timing Advance), dokładność ok. ±80 m dla LTE i ±550 m dla 2G.")
-                if (key.isBlank()) {
-                    Note("Położenie masztu można sprawdzić w darmowej bazie OpenCellID. Załóż konto na opencellid.org, skopiuj swój klucz API (Access Token) i wklej go tutaj.")
-                    OutlinedTextField(keyDraft, { keyDraft = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("Klucz OpenCellID") })
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            key = keyDraft.trim()
-                            prefs.edit().putString("ocidKey", key).apply()
-                        }, enabled = keyDraft.isNotBlank()) { Text("Zapisz") }
-                        TextButton(onClick = {
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://opencellid.org/register.php"))) }
-                        }) { Text("Załóż konto") }
+                val result = found[serving.key]
+                val m = result?.getOrNull()
+                when {
+                    result == null -> Note("Szukam masztu w bazie…")
+                    m == null -> {
+                        Text(result.exceptionOrNull()?.message ?: "Nie udało się znaleźć masztu.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { found.remove(serving.key); retry++ }) { Text("Spróbuj ponownie") }
                     }
-                } else {
-                    Button(enabled = !busy, onClick = {
-                        busy = true
-                        mastMsg = null
-                        scope.launch {
-                            Cells.locate(key, serving).fold(
-                                { mast = it; mastFor = serving.key },
-                                { mast = null; mastMsg = it.message ?: "Nie udało się pobrać danych." },
-                            )
-                            busy = false
-                        }
-                    }) { Text(if (busy) "Szukam…" else "Pokaż maszt na mapie") }
-                    mastMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                    val m = mast
-                    if (m != null) {
-                        if (mastFor != serving.key) Note("Telefon przełączył się już na inną stację. Naciśnij przycisk ponownie.")
+                    else -> {
                         if (fix != null) {
                             val dist = Fmt.haversine(fix.latitude, fix.longitude, m.lat, m.lon)
                             val bearing = android.location.Location("").apply { latitude = fix.latitude; longitude = fix.longitude }
@@ -169,18 +154,40 @@ private fun CellPart(live: Live) {
                         OsmMap(
                             points = listOfNotNull(
                                 fix?.let { MapPoint(it.latitude, it.longitude, "Tu jesteś") },
-                                MapPoint(m.lat, m.lon, "Komórka ${serving.cellId}", mast = true),
+                                MapPoint(m.lat, m.lon, "Stacja ${serving.station ?: serving.cellId}", mast = true),
                             ),
-                            frameKey = mastFor,
-                            modifier = Modifier.fillMaxWidth().height(260.dp),
+                            frameKey = serving.key,
+                            modifier = Modifier.fillMaxWidth().height(280.dp),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { openInMaps(ctx, m.lat, m.lon, "Maszt") }) { Text("Otwórz w mapach") }
                         }
-                        Note("Położenie w OpenCellID jest szacowane z pomiarów użytkowników, więc może odbiegać od prawdziwego masztu nawet o kilkaset metrów.")
+                        Note("Źródło: ${m.source}. Położenie jest szacowane z pomiarów telefonów, więc może odbiegać od prawdziwego masztu nawet o kilkaset metrów. Mapa sama się zmienia, gdy telefon przełączy się na inną stację.")
                     }
-                    TextButton(onClick = { key = ""; keyDraft = ""; prefs.edit().remove("ocidKey").apply() }) { Text("Zmień klucz") }
                 }
+
+                // zapasowe źródło: OpenCellID z własnym kluczem
+                if (key.isBlank() && m == null && result != null) {
+                    if (!showKey) TextButton(onClick = { showKey = true }) { Text("Szukaj też w OpenCellID") }
+                    else {
+                        Note("OpenCellID to druga, większa baza komórek. Załóż darmowe konto na opencellid.org, skopiuj klucz API (Access Token) i wklej go tutaj.")
+                        OutlinedTextField(keyDraft, { keyDraft = it }, Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("Klucz OpenCellID") })
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                key = keyDraft.trim()
+                                prefs.edit().putString("ocidKey", key).apply()
+                                found.keys.filter { found[it]?.isFailure == true }.forEach { found.remove(it) }
+                            }, enabled = keyDraft.isNotBlank()) { Text("Zapisz") }
+                            TextButton(onClick = {
+                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://opencellid.org/register.php"))) }
+                            }) { Text("Załóż konto") }
+                        }
+                    }
+                }
+                if (key.isNotBlank()) TextButton(onClick = {
+                    key = ""; keyDraft = ""; prefs.edit().remove("ocidKey").apply()
+                }) { Text("Usuń klucz OpenCellID") }
             }
         }
 

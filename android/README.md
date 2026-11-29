@@ -78,8 +78,10 @@ częstotliwość (L5/E5).
 Sieć:
 - komórkowa: operator, technologia (2G/3G/4G/5G), siła, jakość i zakłócenia sygnału z opisem słownym, pasmo
   i częstotliwość, numer stacji (eNB) i sektor, numer komórki, TAC/LAC, PCI, odległość od masztu z Timing Advance
-  i lista sąsiednich komórek. Opcjonalnie położenie komórki na mapie z bazy OpenCellID (trzeba wkleić własny
-  darmowy klucz z opencellid.org),
+  i lista sąsiednich komórek. Położenie komórki, do której jesteś podpięty, pokazuje się na mapie samo:
+  apka pyta otwartą bazę beaconDB (bez klucza, `api.beacondb.net/v1/geolocate`, z wyłączonym przybliżaniem
+  po obszarze i adresie IP), a gdy jej tam nie ma i wkleisz darmowy klucz z opencellid.org, także OpenCellID.
+  Przy przełączeniu na inną stację mapa odświeża się sama,
 - Wi-Fi: sieci w pobliżu z siłą sygnału, pasmem i kanałem, zabezpieczeniem i adresem BSSID,
 - Bluetooth: urządzenia BLE i klasyczne w pobliżu z siłą sygnału, orientacyjną odległością, producentem
   (z identyfikatora firmy w ogłoszeniu BLE) i typem urządzenia.

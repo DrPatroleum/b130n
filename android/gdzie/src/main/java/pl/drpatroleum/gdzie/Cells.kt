@@ -162,25 +162,76 @@ object Cells {
         )
     }
 
-    /** Położenie komórki z bazy OpenCellID (szacowane z pomiarów użytkowników). */
-    data class Mast(val lat: Double, val lon: Double, val rangeM: Int?)
+    /** Położenie komórki (szacowane z pomiarów użytkowników, nie z rejestru masztów). */
+    data class Mast(val lat: Double, val lon: Double, val rangeM: Int?, val source: String)
 
-    suspend fun locate(key: String, c: Cell): Result<Mast> = withContext(Dispatchers.IO) {
+    /** Najpierw darmowa baza beaconDB (bez klucza), a gdy jej nie zna komórki i jest klucz, OpenCellID. */
+    suspend fun locateAuto(key: String, c: Cell): Result<Mast> {
+        val free = locateBeaconDb(c)
+        if (free.isSuccess || key.isBlank()) return free
+        val ocid = locateOpenCellId(key, c)
+        return if (ocid.isSuccess) ocid
+            else Result.failure(IllegalStateException("Tej komórki nie ma ani w beaconDB, ani w OpenCellID."))
+    }
+
+    private fun http(url: String, body: String? = null): Pair<Int, String> {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 10_000
+        conn.setRequestProperty("User-Agent", "GdzieJestem/1.0 (github.com/DrPatroleum/b130n)")
+        try {
+            if (body != null) {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+            return code to text
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun complete(c: Cell) {
+        require(c.mcc != null && c.mnc != null && c.area != null && c.cellId != null) { "Telefon nie podaje pełnego numeru komórki." }
+    }
+
+    /** beaconDB: otwarty następca Mozilla Location Service. Wyłączone są przybliżenia z obszaru i z adresu IP. */
+    suspend fun locateBeaconDb(c: Cell): Result<Mast> = withContext(Dispatchers.IO) {
         runCatching {
-            require(c.mcc != null && c.mnc != null && c.area != null && c.cellId != null) { "Brak pełnego numeru komórki." }
-            val url = URL("https://opencellid.org/cell/get?key=${key.trim()}&mcc=${c.mcc}&mnc=${c.mnc.trimStart('0').ifEmpty { "0" }}" +
+            complete(c)
+            val radio = when (c.radio) { "LTE" -> "lte"; "UMTS" -> "wcdma"; "GSM" -> "gsm"; else -> error("beaconDB nie obsługuje 5G.") }
+            val req = JSONObject()
+                .put("considerIp", false)
+                .put("fallbacks", JSONObject().put("lacf", false).put("ipf", false))
+                .put("cellTowers", org.json.JSONArray().put(JSONObject()
+                    .put("radioType", radio)
+                    .put("mobileCountryCode", c.mcc!!.toInt())
+                    .put("mobileNetworkCode", c.mnc!!.toInt())
+                    .put("locationAreaCode", c.area)
+                    .put("cellId", c.cellId)))
+            val (code, text) = http("https://api.beacondb.net/v1/geolocate", req.toString())
+            if (code == 404) error("Tej komórki nie ma w bazie beaconDB.")
+            if (code !in 200..299) error("beaconDB nie odpowiada (kod $code).")
+            val j = JSONObject(text)
+            if (j.has("fallback")) error("beaconDB zna tylko przybliżony obszar, nie tę komórkę.")
+            val loc = j.getJSONObject("location")
+            Mast(loc.getDouble("lat"), loc.getDouble("lng"), j.optDouble("accuracy", 0.0).toInt().takeIf { it > 0 }, "beaconDB")
+        }
+    }
+
+    suspend fun locateOpenCellId(key: String, c: Cell): Result<Mast> = withContext(Dispatchers.IO) {
+        runCatching {
+            complete(c)
+            val (_, body) = http("https://opencellid.org/cell/get?key=${key.trim()}&mcc=${c.mcc}&mnc=${c.mnc!!.trimStart('0').ifEmpty { "0" }}" +
                 "&lac=${c.area}&cellid=${c.cellId}&radio=${c.radio}&format=json")
-            val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 10_000
-            val body = try {
-                (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
-            } finally { conn.disconnect() }
             val j = JSONObject(body)
             if (j.has("error")) error(
                 if (j.optInt("code") == 1) "Tej komórki nie ma w bazie OpenCellID." else "OpenCellID: ${j.optString("error")}"
             )
-            Mast(j.getDouble("lat"), j.getDouble("lon"), j.optInt("range", 0).takeIf { it > 0 })
+            Mast(j.getDouble("lat"), j.getDouble("lon"), j.optInt("range", 0).takeIf { it > 0 }, "OpenCellID")
         }
     }
 }
