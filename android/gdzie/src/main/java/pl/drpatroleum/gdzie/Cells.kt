@@ -168,7 +168,16 @@ object Cells {
     /** Najpierw darmowa baza beaconDB (bez klucza), a gdy jej nie zna komórki i jest klucz, OpenCellID. */
     suspend fun locateAuto(key: String, c: Cell): Result<Mast> {
         val free = locateBeaconDb(c)
-        if (free.isSuccess || key.isBlank()) return free
+        if (free.isSuccess) return free
+        // druga próba: inne anteny tej samej stacji (eNB) wiszą na tym samym maszcie
+        var notFound = free.exceptionOrNull()?.message ?: "Nie udało się znaleźć masztu."
+        if (c.radio == "LTE" && c.station != null) {
+            val siblings = locateBeaconDb(c, siblings = true)
+            if (siblings.isSuccess) return siblings
+            if (siblings.exceptionOrNull()?.message?.startsWith("Tej stacji") == true)
+                notFound = "Stacji ${c.station} nie ma w bazie beaconDB (ani tej anteny, ani pozostałych)."
+        }
+        if (key.isBlank()) return Result.failure(IllegalStateException(notFound))
         val ocid = locateOpenCellId(key, c)
         return if (ocid.isSuccess) ocid
             else Result.failure(IllegalStateException("Tej komórki nie ma ani w beaconDB, ani w OpenCellID."))
@@ -199,26 +208,36 @@ object Cells {
     }
 
     /** beaconDB: otwarty następca Mozilla Location Service. Wyłączone są przybliżenia z obszaru i z adresu IP. */
-    suspend fun locateBeaconDb(c: Cell): Result<Mast> = withContext(Dispatchers.IO) {
+    suspend fun locateBeaconDb(c: Cell, siblings: Boolean = false): Result<Mast> = withContext(Dispatchers.IO) {
         runCatching {
             complete(c)
             val radio = when (c.radio) { "LTE" -> "lte"; "UMTS" -> "wcdma"; "GSM" -> "gsm"; else -> error("beaconDB nie obsługuje 5G.") }
-            val req = JSONObject()
-                .put("considerIp", false)
-                .put("fallbacks", JSONObject().put("lacf", false).put("ipf", false))
-                .put("cellTowers", org.json.JSONArray().put(JSONObject()
+            val ids: List<Long> = if (siblings) {
+                val enb = c.station!!
+                // typowe numery sektorów 1–99 (operatorzy numerują je np. 1–3, 11–13, 41–43)
+                (1..99).map { enb * 256 + it }.filter { it != c.cellId }
+            } else listOf(c.cellId!!)
+            val towers = org.json.JSONArray()
+            ids.forEach { id ->
+                towers.put(JSONObject()
                     .put("radioType", radio)
                     .put("mobileCountryCode", c.mcc!!.toInt())
                     .put("mobileNetworkCode", c.mnc!!.toInt())
                     .put("locationAreaCode", c.area)
-                    .put("cellId", c.cellId)))
+                    .put("cellId", id))
+            }
+            val req = JSONObject()
+                .put("considerIp", false)
+                .put("fallbacks", JSONObject().put("lacf", false).put("ipf", false))
+                .put("cellTowers", towers)
             val (code, text) = http("https://api.beacondb.net/v1/geolocate", req.toString())
-            if (code == 404) error("Tej komórki nie ma w bazie beaconDB.")
+            if (code == 404) error(if (siblings) "Tej stacji nie ma w bazie beaconDB." else "Tej komórki nie ma w bazie beaconDB.")
             if (code !in 200..299) error("beaconDB nie odpowiada (kod $code).")
             val j = JSONObject(text)
             if (j.has("fallback")) error("beaconDB zna tylko przybliżony obszar, nie tę komórkę.")
             val loc = j.getJSONObject("location")
-            Mast(loc.getDouble("lat"), loc.getDouble("lng"), j.optDouble("accuracy", 0.0).toInt().takeIf { it > 0 }, "beaconDB")
+            Mast(loc.getDouble("lat"), loc.getDouble("lng"), j.optDouble("accuracy", 0.0).toInt().takeIf { it > 0 },
+                if (siblings) "beaconDB, według innych anten tej samej stacji" else "beaconDB")
         }
     }
 
