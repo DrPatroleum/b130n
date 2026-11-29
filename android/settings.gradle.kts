@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 rootProject.name = "Diety"
 include(":app")
 include(":pogoda")
+include(":gdzie")

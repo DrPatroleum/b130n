@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- znacznik masztu na mapie -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:pathData="M12,1a11,11 0,1 1,0 22a11,11 0,1 1,0 -22z" />
+    <path android:fillColor="#C62828"
+        android:pathData="M12,3a9,9 0,1 1,0 18a9,9 0,1 1,0 -18z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M11,10h2l2.2,8h-1.6l-0.5,-2h-2.2l-0.5,2h-1.6zM11.5,14.5h1l-0.5,-2zM7.8,6.2l1.1,1.1a4.4,4.4 0,0 0,0 5.4l-1.1,1.1a6,6 0,0 1,0 -7.6zM16.2,6.2a6,6 0,0 1,0 7.6l-1.1,-1.1a4.4,4.4 0,0 0,0 -5.4zM12,8.2a1.3,1.3 0,1 1,0 2.6a1.3,1.3 0,1 1,0 -2.6z" />
+</vector>

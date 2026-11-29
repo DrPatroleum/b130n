@@ -1,4 +1,4 @@
-# Apki na Androida: Diety i Pogoda IMGW
+# Apki na Androida: Diety, Pogoda IMGW i Gdzie jestem
 
 Kalkulator diet krajowych i zagranicznych z b130n w wersji na telefon.
 
@@ -59,3 +59,29 @@ Trendy i Słońce:
   najbliższego wschodu albo zachodu, tykające co sekundę. Liczone dla telefonu (w trybie lokalizacji),
   dla stacji albo dla Tarczyna, z dokładnością kilku minut.
 Trendy wymagają historii pomiarów: tendencja ciśnienia pojawi się po ok. 3 godzinach, porównanie z wczoraj po dobie.
+
+## Gdzie jestem (moduł `gdzie/`)
+
+Prosta apka z trzema zakładkami. Wszystko działa tylko wtedy, gdy apka jest na ekranie (nic nie zbiera w tle).
+
+Pozycja: współrzędne (dziesiętnie i w stopniach, minutach, sekundach) z dokładnością, wysokość n.p.m., prędkość
+i kierunek jazdy, kompas wskazujący północ geograficzną (z poprawką o odchylenie magnetyczne w Twoim miejscu),
+mapa OpenStreetMap (osmdroid, bez klucza API), przyciski Udostępnij (link do Google Maps), Kopiuj i Mapy
+oraz przełącznik „Nie wygaszaj ekranu”.
+Wysokość: na Androidzie 14+ z modelu geoidy wbudowanego w system, na starszych z GPS minus ok. 33 m
+(przybliżona wysokość geoidy w Polsce).
+
+Satelity: ile satelitów jest widocznych i używanych do pozycji, z podziałem na GPS, Galileo, GLONASS, BeiDou
+i pozostałe, wykres nieba (gdzie dokładnie wiszą), siła sygnału każdego satelity i czy telefon łapie drugą
+częstotliwość (L5/E5).
+
+Sieć:
+- komórkowa: operator, technologia (2G/3G/4G/5G), siła, jakość i zakłócenia sygnału z opisem słownym, pasmo
+  i częstotliwość, numer stacji (eNB) i sektor, numer komórki, TAC/LAC, PCI, odległość od masztu z Timing Advance
+  i lista sąsiednich komórek. Opcjonalnie położenie komórki na mapie z bazy OpenCellID (trzeba wkleić własny
+  darmowy klucz z opencellid.org),
+- Wi-Fi: sieci w pobliżu z siłą sygnału, pasmem i kanałem, zabezpieczeniem i adresem BSSID,
+- Bluetooth: urządzenia BLE i klasyczne w pobliżu z siłą sygnału, orientacyjną odległością, producentem
+  (z identyfikatora firmy w ogłoszeniu BLE) i typem urządzenia.
+
+Pobieranie: Releases, wydanie „Gdzie jestem na Androida (najnowsza wersja)”, plik `Gdzie.apk`.
