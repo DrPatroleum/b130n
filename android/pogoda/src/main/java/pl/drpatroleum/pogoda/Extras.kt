@@ -88,11 +88,13 @@ object Feels {
         return null
     }
 
-    /** "odczuwalna −8°" tylko, gdy różni się od rzeczywistej o co najmniej stopień. */
+    /**
+     * "odczuwalna −8°C", zawsze. Gdy wzory na chłód wiatru i upał nie mają zastosowania
+     * (np. słaby wiatr albo temperatura między 10 a 27°C), odczuwalna równa się rzeczywistej.
+     */
     fun text(s: Synop?): String {
-        val f = of(s?.temp, s?.windMs, s?.humidity) ?: return ""
         val t = s?.temp ?: return ""
-        if (kotlin.math.abs(f - t) < 1.0) return ""
+        val f = of(t, s.windMs, s.humidity) ?: t
         return "odczuwalna " + f.roundToInt().toString().replace("-", "−") + "°C"
     }
 }

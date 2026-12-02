@@ -54,7 +54,9 @@ class ExtrasTest {
         assertEquals("odczuwalna −6°C", Feels.text(s))
         assertTrue(Feels.of(32.0, 1.0, 60.0)!! in 35.0..40.0)
         assertNull(Feels.of(15.0, 5.0, 60.0))
-        assertEquals("", Feels.text(s.copy(windMs = 0.0)))
+        assertEquals("odczuwalna −3°C", Feels.text(s.copy(windMs = 0.0)))     // bez wiatru = rzeczywista
+        assertEquals("odczuwalna 15°C", Feels.text(s.copy(temp = 15.2)))      // poza zakresem wzorów
+        assertEquals("", Feels.text(s.copy(temp = null)))
     }
 
     @Test fun polandExtremesSkipPlatformAndOldMeasurements() {

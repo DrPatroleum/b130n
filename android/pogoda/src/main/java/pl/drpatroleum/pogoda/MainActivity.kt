@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val DAY_HM: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE HH:mm", java.util.Locale("pl", "PL"))
 
 @Composable
 private fun Screen() {
@@ -159,7 +160,9 @@ private fun Screen() {
                             modifier = Modifier.padding(start = 6.dp))
                     }
                 }
-                HistoryCharts(History.last(snap.history, hours, Repo.nowSec()))
+                androidx.compose.runtime.key(hours) {
+                    HistoryCharts(History.last(snap.history, hours, Repo.nowSec()), hours)
+                }
             }
         }
 
@@ -363,7 +366,7 @@ private fun SunInfo(c: Coord) {
 
 /** Wykresy temperatury, ciśnienia i opadu z zapisanych pomiarów Twojej stacji. */
 @Composable
-private fun HistoryCharts(pts: List<HistPoint>) {
+private fun HistoryCharts(pts: List<HistPoint>, hours: Int) {
     if (pts.size < 2) {
         Text(
             "Wykres pojawi się po kilku godzinach. Apka zapisuje każdy pobrany pomiar Twojej stacji " +
@@ -380,10 +383,17 @@ private fun HistoryCharts(pts: List<HistPoint>) {
     val first = pts.first().t
     val last = pts.last().t
     Text(
-        "${HM.format(java.time.Instant.ofEpochSecond(first).atZone(WARSAW))} – " +
-            "${HM.format(java.time.Instant.ofEpochSecond(last).atZone(WARSAW))}, pomiarów: ${pts.size}",
+        "pomiarów: ${pts.size}",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    // gdy zapisana historia jest krótsza niż wybrany okres, mówimy to wprost
+    val spanH = (last - first) / 3600
+    if (spanH < hours - 2) {
+        Text(
+            "Zapisana historia sięga na razie $spanH h wstecz, więc wykres $hours h pokazuje tylko ten okres.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -396,18 +406,38 @@ private fun LineChart(
 ) {
     val data = pts.mapNotNull { p -> value(p)?.let { p.t to it } }
     if (data.size < 2) return
-    val min = data.minOf { it.second }
-    val max = data.maxOf { it.second }
-    Text("$title: ${fmt(data.last().second)} (min ${fmt(min)}, max ${fmt(max)})", style = MaterialTheme.typography.bodyMedium)
+    val lo = data.minBy { it.second }
+    val hi = data.maxBy { it.second }
+    val min = lo.second
+    val max = hi.second
     val t0 = pts.first().t
     val t1 = pts.last().t
-    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(90.dp).padding(vertical = 4.dp)) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Text("$title teraz: ${fmt(data.last().second)}", style = MaterialTheme.typography.bodyMedium)
+    // skrajne wartości z wybranego okresu, z dniem i godziną, żeby było widać, skąd pochodzą
+    Text("min ${fmt(min)} (${DAY_HM.format(java.time.Instant.ofEpochSecond(lo.first).atZone(WARSAW))}) · " +
+            "max ${fmt(max)} (${DAY_HM.format(java.time.Instant.ofEpochSecond(hi.first).atZone(WARSAW))})",
+        style = MaterialTheme.typography.bodySmall, color = muted)
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(Modifier.height(90.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(fmt(max), style = MaterialTheme.typography.labelSmall, color = muted)
+            Text(fmt(min), style = MaterialTheme.typography.labelSmall, color = muted)
+        }
+        Spacer(Modifier.width(6.dp))
+        androidx.compose.foundation.Canvas(Modifier.weight(1f).height(90.dp)) {
         val span = (max - min).coerceAtLeast(1.0)
         fun x(t: Long) = size.width * ((t - t0).toFloat() / (t1 - t0).coerceAtLeast(1))
         fun y(v: Double) = (size.height - size.height * ((v - min) / span)).toFloat()
         val path = androidx.compose.ui.graphics.Path()
         data.forEachIndexed { i, (t, v) -> if (i == 0) path.moveTo(x(t), y(v)) else path.lineTo(x(t), y(v)) }
         drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f))
+        }
+    }
+    Row(Modifier.fillMaxWidth()) {
+        Text(DAY_HM.format(java.time.Instant.ofEpochSecond(t0).atZone(WARSAW)),
+            style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.weight(1f))
+        Text(DAY_HM.format(java.time.Instant.ofEpochSecond(t1).atZone(WARSAW)),
+            style = MaterialTheme.typography.labelSmall, color = muted)
     }
 }
 
