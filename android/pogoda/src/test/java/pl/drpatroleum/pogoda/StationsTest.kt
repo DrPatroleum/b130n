@@ -71,10 +71,13 @@ class StationsTest {
 
     @Test fun nearestStationWithCurrentTemperature() {
         val pts = Meteo.points(Meteo.parseList(meteoJson), now)
-        // Tarczyn: najbliżej jest "Stara stacja", ale nie podaje temperatury, więc Dąbrówka (ok. 23 km)
+        // Tarczyn: najbliżej jest "Stara stacja" (0,4 km), ale nie podaje temperatury;
+        // z pozostałych Okęcie (ok. 22 km) jest minimalnie bliżej niż Dąbrówka Stara (ok. 23 km)
         val (st, km) = Meteo.nearest(pts, Gios.HOME_LAT, Gios.HOME_LON)!!
-        assertEquals("251200270", st.id)
-        assertTrue(km in 20.0..26.0)
+        assertEquals("352200375", st.id)
+        assertTrue(km in 20.0..24.0)
+        // Grójec: Dąbrówka Stara
+        assertEquals("251200270", Meteo.nearest(pts, 51.866, 20.867)!!.first.id)
         // w Warszawie: Okęcie
         assertEquals("352200375", Meteo.nearest(pts, 52.2, 21.0)!!.first.id)
         assertEquals(pts, Meteo.pointsFromJson(Meteo.pointsToJson(pts)))
