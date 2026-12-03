@@ -346,3 +346,38 @@ object Trends {
         return "o $v°C ${if (d > 0) "cieplej" else "chłodniej"} niż wczoraj o tej porze"
     }
 }
+
+// ================================================================ temperatura przy gruncie (stacje automatyczne IMGW)
+
+/** Temperatura gruntu z najnowszego pomiaru stacji automatycznej; czas w strefie Europe/Warsaw. */
+data class Ground(val temp: Double, val time: java.time.ZonedDateTime)
+
+object GroundTemp {
+    /**
+     * Z listy stacji automatycznych (api/data/meteo) bierze temperaturę gruntu stacji odpowiadającej
+     * stacji synoptycznej (kod 35xx00NNN ↔ 12NNN). Null, gdy stacja jej nie mierzy albo pomiar jest stary.
+     * Czas pomiaru w API jest w UTC.
+     */
+    fun of(meteoJson: String, synopId: String, now: java.time.ZonedDateTime, maxAgeHours: Long = 3): Ground? {
+        if (synopId.length != 5) return null
+        val a = JSONArray(meteoJson)
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val kod = o.optString("kod_stacji")
+            if (kod.length != 9 || !kod.startsWith("35") || kod.takeLast(3) != synopId.takeLast(3)) continue
+            if (o.isNull("temperatura_gruntu")) return null
+            val t = o.optString("temperatura_gruntu").replace(',', '.').toDoubleOrNull() ?: return null
+            val time = runCatching {
+                java.time.LocalDateTime.parse(o.optString("temperatura_gruntu_data").trim().replace(' ', 'T'))
+                    .atZone(java.time.ZoneOffset.UTC).withZoneSameInstant(WARSAW)
+            }.getOrNull() ?: return null
+            if (java.time.Duration.between(time, now).toHours() >= maxAgeHours) return null
+            return Ground(t, time)
+        }
+        return null
+    }
+
+    /** Ostrzeżenie: przy gruncie mróz, choć powietrze jeszcze nad zerem. */
+    fun frostHint(g: Ground, air: Double?): String? =
+        if (g.temp <= 0.0 && (air == null || air > 0.0)) "przy ziemi mróz: możliwy szron i ślisko" else null
+}

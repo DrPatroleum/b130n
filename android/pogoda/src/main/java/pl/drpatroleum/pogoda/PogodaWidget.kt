@@ -30,6 +30,8 @@ data class Snapshot(
     val distanceKm: Double? = null,
     val airError: String? = null,
     val coord: Coord? = null,
+    /** Temperatura przy gruncie, tylko gdy stacja ją mierzy (pobierana przy otwarciu apki). */
+    val ground: Ground? = null,
 )
 
 object Repo {
@@ -59,6 +61,15 @@ object Repo {
             }.toString()
             val hist = History.merge(History.fromJson(p.history(mine.id)), History.point(mine), nowSec())
             p.setHistory(mine.id, History.toJson(hist))
+
+            // temperatura gruntu: duża lista stacji automatycznych (~0,5 MB), więc tylko przy otwartej apce
+            if (foreground) runCatching {
+                val meteo = Imgw.get("https://danepubliczne.imgw.pl/api/data/meteo")
+                val g = GroundTemp.of(meteo, mine.id, ZonedDateTime.now(WARSAW))
+                p.groundJson = g?.let {
+                    JSONObject().apply { put("id", mine.id); put("t", it.temp); put("time", it.time.toString()) }.toString()
+                }
+            }
 
             try {
                 refreshAir(p)
@@ -148,7 +159,16 @@ object Repo {
         val dist = if (p.autoLocation && p.hasLocation && coord != null) {
             Gios.distanceKm(p.lat, p.lon, coord.lat, coord.lon)
         } else null
-        return Snapshot(synop, null, p.lastOk, all, air, hist, dist, p.airError, coord)
+        val ground = p.groundJson?.let {
+            runCatching {
+                val o = JSONObject(it)
+                val g = Ground(o.getDouble("t"), ZonedDateTime.parse(o.getString("time")))
+                // tylko dla obecnej stacji i świeży (do 3 h)
+                g.takeIf { o.getString("id") == p.stationId &&
+                    java.time.Duration.between(g.time, ZonedDateTime.now(WARSAW)).toHours() < 3 }
+            }.getOrNull()
+        }
+        return Snapshot(synop, null, p.lastOk, all, air, hist, dist, p.airError, coord, ground)
     }
 
     fun nowSec() = System.currentTimeMillis() / 1000

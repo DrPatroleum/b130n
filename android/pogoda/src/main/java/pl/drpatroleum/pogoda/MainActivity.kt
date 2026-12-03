@@ -304,6 +304,11 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
             Bullet(R.drawable.b_pressure, Fmt.pressureWords(s?.pressure) + (s?.pressure?.let { ", ${it.roundToInt()} hPa" } ?: "") + trend)
             Bullet(R.drawable.b_humidity, Fmt.humidityWords(s?.humidity))
             Bullet(R.drawable.b_rain, Fmt.rainWords(s?.rain))
+            // temperatura przy gruncie: tylko gdy stacja ją mierzy
+            snap.ground?.let { g ->
+                val hint = GroundTemp.frostHint(g, s?.temp)?.let { ", $it" } ?: ""
+                Bullet(R.drawable.b_ground, "przy gruncie ${Fmt.temp(g.temp)} (${g.time.format(HM)})$hint")
+            }
             Trends.vsYesterday(snap.history)?.let { Bullet(R.drawable.b_history, Trends.yesterdayText(it)) }
             SunInfo(Widgets.sunCoord(ctx, snap))
             val status = when {

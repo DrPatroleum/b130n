@@ -183,4 +183,23 @@ class ExtrasTest {
         assertEquals("tyle samo co wczoraj o tej porze", Trends.yesterdayText(0.2))
         assertNull(Trends.vsYesterday(hist(20 to 1.0, 24 to 2.0)))
     }
+
+    private val groundJson = """[
+      {"kod_stacji":"352220385","nazwa_stacji":"SIEDLCE","temperatura_gruntu":"-3.8","temperatura_gruntu_data":"2026-12-03 07:10:00"},
+      {"kod_stacji":"352200375","nazwa_stacji":"WARSZAWA-OKĘCIE","temperatura_gruntu":null,"temperatura_gruntu_data":null},
+      {"kod_stacji":"252200150","nazwa_stacji":"WARSZAWA-BIELANY","temperatura_gruntu":"-9.9","temperatura_gruntu_data":"2026-12-03 07:10:00"}
+    ]"""
+
+    @Test fun groundTemperatureOnlyWhereMeasured() {
+        val now = at(2026, 12, 3, 8, 34)
+        val g = GroundTemp.of(groundJson, "12385", now)!!                 // Siedlce mierzy
+        assertEquals(-3.8, g.temp, 0.001)
+        assertEquals(8, g.time.hour)                                      // 07:10 UTC = 08:10 w Polsce
+        assertEquals(10, g.time.minute)
+        assertNull(GroundTemp.of(groundJson, "12375", now))               // Okęcie: brak pomiaru
+        assertNull(GroundTemp.of(groundJson, "12150", now))               // kod 25… to nie stacja synoptyczna
+        assertNull(GroundTemp.of(groundJson, "12385", at(2026, 12, 3, 13, 0)))   // pomiar sprzed ponad 3 h
+        assertEquals("przy ziemi mróz: możliwy szron i ślisko", GroundTemp.frostHint(g, 1.5))
+        assertNull(GroundTemp.frostHint(g, -2.0))                         // gdy i tak jest mróz, bez dopisku
+    }
 }

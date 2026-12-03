@@ -72,6 +72,11 @@ class Prefs(ctx: Context) {
         get() = p.getString("air_error", null)
         set(v) = p.edit().putString("air_error", v).apply()
 
+    /** Ostatnia temperatura gruntu: JSON {"id","t","time"} albo null, gdy stacja jej nie podaje. */
+    var groundJson: String?
+        get() = p.getString("ground_json", null)
+        set(v) = p.edit().putString("ground_json", v).apply()
+
     var widgetError: String?
         get() = p.getString("widget_error", null)
         set(v) = p.edit().putString("widget_error", v).apply()
