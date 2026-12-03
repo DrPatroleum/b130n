@@ -42,7 +42,7 @@ class Prefs(ctx: Context) {
 
     /** Czy wybierać najbliższą stację według lokalizacji telefonu. */
     var autoLocation: Boolean
-        get() = p.getBoolean("auto_location", false)
+        get() = p.getBoolean("auto_location", true)
         set(v) = p.edit().putBoolean("auto_location", v).apply()
 
     /** Ostatnia znana lokalizacja (0 = brak). */
@@ -76,6 +76,37 @@ class Prefs(ctx: Context) {
     var groundJson: String?
         get() = p.getString("ground_json", null)
         set(v) = p.edit().putString("ground_json", v).apply()
+
+    /** Współrzędne stacji automatycznych (lista ok. 0,5 MB pobierana rzadko). */
+    var meteoPointsJson: String?
+        get() = p.getString("meteo_points_json", null)
+        set(v) = p.edit().putString("meteo_points_json", v).apply()
+
+    var meteoPointsAt: Long
+        get() = p.getLong("meteo_points_at", 0)
+        set(v) = p.edit().putLong("meteo_points_at", v).apply()
+
+    /** Gdzie był telefon przy ostatnim wyborze stacji (żeby nie przeliczać bez potrzeby). */
+    var pickLat: Double
+        get() = java.lang.Double.longBitsToDouble(p.getLong("pick_lat", 0))
+        set(v) = p.edit().putLong("pick_lat", java.lang.Double.doubleToRawLongBits(v)).apply()
+
+    var pickLon: Double
+        get() = java.lang.Double.longBitsToDouble(p.getLong("pick_lon", 0))
+        set(v) = p.edit().putLong("pick_lon", java.lang.Double.doubleToRawLongBits(v)).apply()
+
+    /** Czy apka już raz zapytała o lokalizację przy pierwszym uruchomieniu. */
+    var askedLocation: Boolean
+        get() = p.getBoolean("asked_location", false)
+        set(v) = p.edit().putBoolean("asked_location", v).apply()
+
+    var forecastJson: String?
+        get() = p.getString("forecast_json", null)
+        set(v) = p.edit().putString("forecast_json", v).apply()
+
+    var forecastAt: Long
+        get() = p.getLong("forecast_at", 0)
+        set(v) = p.edit().putLong("forecast_at", v).apply()
 
     var widgetError: String?
         get() = p.getString("widget_error", null)

@@ -87,3 +87,13 @@ Sieć:
   (z identyfikatora firmy w ogłoszeniu BLE) i typem urządzenia.
 
 Pobieranie: Releases, wydanie „Gdzie jestem na Androida (najnowsza wersja)”, plik `Gdzie.apk`.
+
+Stacje i prognoza (od wersji 1.0.26):
+- pomiary z najbliższej Ci stacji IMGW spośród wszystkich: synoptycznych (co godzinę) i automatycznych
+  (`/api/data/meteo`, kilkaset stacji, co 10 minut). Wybierana jest najbliższa stacja z aktualną temperaturą.
+  Pełna lista stacji automatycznych (~0,5 MB) jest pobierana przy otwarciu apki, po przemieszczeniu o ponad 2 km
+  albo raz w tygodniu; w tle widget pobiera tylko jedną stację (`/api/data/meteo/id/{kod}`, ~1 KB),
+- stacje automatyczne nie mierzą ciśnienia: bierzemy je z najbliższej stacji synoptycznej i podpisujemy w apce,
+- temperatura przy gruncie tam, gdzie stacja ją mierzy (w apce),
+- prognoza z Open-Meteo (bez klucza, do użytku niekomercyjnego, CC BY 4.0) dla Twojej lokalizacji:
+  jutro (z przebiegiem co 3 godziny), 3 dni, 7 dni.

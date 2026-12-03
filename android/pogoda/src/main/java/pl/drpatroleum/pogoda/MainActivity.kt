@@ -89,7 +89,9 @@ private val DAY_HM: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE HH:mm",
 private fun Screen() {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
-    var snap by remember { mutableStateOf(Repo.cached(ctx)) }
+    var snap by remember { mutableStateOf(Repo.cached(ctx, full = true)) }
+    var forecast by remember { mutableStateOf<Pair<Fc, Long>?>(null) }
+    var fcDays by remember { mutableIntStateOf(1) }
     var hours by remember { mutableIntStateOf(24) }
     var loading by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
@@ -108,11 +110,19 @@ private fun Screen() {
         prefs.autoLocation = ok
         if (ok) reload++
     }
+    // pierwsze uruchomienie: apka domyślnie pokazuje najbliższą stację, więc raz pyta o lokalizację
+    LaunchedEffect(Unit) {
+        if (prefs.autoLocation && !Locator.hasForeground(ctx) && !prefs.askedLocation) {
+            prefs.askedLocation = true
+            fgLauncher.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+    }
 
     LaunchedEffect(reload) {
         loading = true
         snap = withContext(Dispatchers.IO) { Repo.refresh(ctx, foreground = true) }
         myId = prefs.stationId
+        forecast = withContext(Dispatchers.IO) { Repo.forecast(ctx, Widgets.sunCoord(ctx, snap)) }
         Widgets.renderAll(ctx, snap)
         Widgets.scheduleNext(ctx, snap)
         loading = false
@@ -143,6 +153,32 @@ private fun Screen() {
         }
 
         item { MyStation(snap, prefs.stationName, loading) }
+
+        item {
+            Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Prognoza", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    listOf(1 to "Jutro", 3 to "3 dni", 7 to "7 dni").forEach { (n, label) ->
+                        FilterChip(selected = fcDays == n, onClick = { fcDays = n }, label = { Text(label) },
+                            modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+                val fc = forecast
+                if (fc == null) {
+                    Text(if (loading) "Pobieram prognozę…" else "Nie udało się pobrać prognozy.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    ForecastView(fc.first, fcDays)
+                    val p = Prefs(ctx)
+                    val where = if (p.autoLocation && p.hasLocation) "dla Twojej lokalizacji" else "dla stacji ${snap.synop?.station ?: p.stationName}"
+                    Text(
+                        "Prognoza $where, pobrana o ${HM.format(java.time.Instant.ofEpochMilli(fc.second).atZone(WARSAW))}. " +
+                            "Źródło: Open-Meteo.com (modele ICON, DWD), dane na licencji CC BY 4.0. Pomiary: IMGW-PIB.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
 
         prefs.widgetError?.let { err ->
             item {
@@ -196,7 +232,7 @@ private fun Screen() {
                 s = s,
                 key = sortKey,
                 mine = s.id == myId,
-                stale = newest != null && s.localTime()?.isBefore(newest) == true,
+                stale = newest != null && s.localTime()?.isBefore(newest.minusMinutes(30)) == true,
                 onClick = { pick = s },
             )
             HorizontalDivider()
@@ -257,7 +293,7 @@ private fun Screen() {
             text = {
                 Text(
                     "${Fmt.temp(s.temp)}, ${Fmt.wind(s.windMs, s.windDir)}, ${Fmt.humidity(s.humidity)}, " +
-                        "${Fmt.pressure(s.pressure)}, ${Fmt.rain(s.rain)}. ${Fmt.measured(s)}.",
+                        "${Fmt.pressure(s.pressure)}, ${Fmt.rainWords(s.rain, s.rain10min)}. ${Fmt.measured(s)}.",
                 )
             },
             confirmButton = {
@@ -301,9 +337,10 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
                 val signed = String.format(java.util.Locale("pl", "PL"), "%+.1f", d).replace("-", "−")
                 ", ${Trends.pressureWord(d)} ($signed hPa w 3 h)"
             } ?: ""
-            Bullet(R.drawable.b_pressure, Fmt.pressureWords(s?.pressure) + (s?.pressure?.let { ", ${it.roundToInt()} hPa" } ?: "") + trend)
+            val from = s?.pressureFrom?.let { " (ze stacji $it)" } ?: ""
+            Bullet(R.drawable.b_pressure, Fmt.pressureWords(s?.pressure) + (s?.pressure?.let { ", ${it.roundToInt()} hPa" } ?: "") + trend + from)
             Bullet(R.drawable.b_humidity, Fmt.humidityWords(s?.humidity))
-            Bullet(R.drawable.b_rain, Fmt.rainWords(s?.rain))
+            Bullet(R.drawable.b_rain, Fmt.rainWords(s?.rain, s?.rain10min == true))
             // temperatura przy gruncie: tylko gdy stacja ją mierzy
             snap.ground?.let { g ->
                 val hint = GroundTemp.frostHint(g, s?.temp)?.let { ", $it" } ?: ""
@@ -330,6 +367,81 @@ private fun MyStation(snap: Snapshot, fallbackName: String, loading: Boolean) {
                 Bullet(R.drawable.b_warm, "${Fmt.temp(w.temp)}  ${w.station}")
             }
         }
+    }
+}
+
+private val DAY_NAME: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale("pl", "PL"))
+
+fun fcIconRes(code: Int): Int = when (OpenMeteo.icon(code)) {
+    OpenMeteo.Icon.SUN -> R.drawable.wx_sun
+    OpenMeteo.Icon.PARTLY -> R.drawable.wx_day
+    OpenMeteo.Icon.CLOUD -> R.drawable.wx_cloud
+    OpenMeteo.Icon.FOG -> R.drawable.wx_fog
+    OpenMeteo.Icon.RAIN -> R.drawable.wx_rain
+    OpenMeteo.Icon.SLEET -> R.drawable.wx_sleet
+    OpenMeteo.Icon.SNOW -> R.drawable.wx_snow
+    OpenMeteo.Icon.STORM -> R.drawable.wx_storm
+}
+
+/** Jutro: przebieg co 3 godziny i podsumowanie dnia. 3 i 7 dni: po jednym wierszu na dzień. */
+@Composable
+private fun ForecastView(fc: Fc, days: Int) {
+    val today = java.time.LocalDate.now(WARSAW)
+    val list = OpenMeteo.nextDays(fc, today, days)
+    if (list.isEmpty()) {
+        Text("Brak prognozy na te dni.", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    list.forEach { DayRow(it) }
+    if (days == 1) {
+        OpenMeteo.tomorrowHours(fc, today).forEach { HourRow(it) }
+    }
+}
+
+@Composable
+private fun DayRow(d: DayFc) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(fcIconRes(d.code)), contentDescription = OpenMeteo.describe(d.code),
+            modifier = Modifier.width(40.dp).height(40.dp),
+        )
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(d.date.format(DAY_NAME).replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Medium)
+            Text(OpenMeteo.describe(d.code), style = MaterialTheme.typography.bodyMedium)
+            val parts = buildList {
+                d.precip?.let { p ->
+                    add(if (p <= 0.0) "bez opadów" else String.format(java.util.Locale("pl", "PL"), "opad %.1f mm", p) +
+                        (d.precipProb?.let { " ($it%)" } ?: ""))
+                }
+                d.windMax?.let { w -> add("wiatr do ${w.roundToInt()} km/h" + (d.windDir?.let { " ${Fmt.windDir(it, 1.0)}" } ?: "")) }
+            }
+            if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(Fmt.temp(d.tMax), style = MaterialTheme.typography.titleMedium)
+            Text(Fmt.temp(d.tMin), style = MaterialTheme.typography.bodyMedium, color = muted)
+        }
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun HourRow(h: HourFc) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(h.time.toLocalTime().format(HM), modifier = Modifier.width(52.dp), style = MaterialTheme.typography.bodyMedium)
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(fcIconRes(h.code)), contentDescription = OpenMeteo.describe(h.code),
+            modifier = Modifier.width(28.dp).height(28.dp),
+        )
+        Text(Fmt.temp(h.temp), modifier = Modifier.width(80.dp).padding(start = 8.dp), fontWeight = FontWeight.Medium)
+        val parts = buildList {
+            add(OpenMeteo.describe(h.code))
+            h.precipProb?.takeIf { it > 0 }?.let { add("opad $it%") }
+            h.wind?.let { add("${it.roundToInt()} km/h") }
+        }
+        Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.weight(1f))
     }
 }
 
@@ -492,7 +604,7 @@ private fun StationRow(rank: Int, s: Synop, key: SortKey, mine: Boolean, stale: 
             val parts = buildList {
                 if (key != SortKey.TEMP && key != SortKey.NAME) add(Fmt.temp(s.temp))
                 if (key != SortKey.WIND) add(s.windMs?.let { "${(it * 3.6).roundToInt()} km/h ${Fmt.windDir(s.windDir, it)}".trim() } ?: "wiatr –")
-                if (key != SortKey.RAIN) add(Fmt.rain(s.rain))
+                if (key != SortKey.RAIN) add(Fmt.rainWords(s.rain, s.rain10min))
                 if (key != SortKey.HUMIDITY) add(Fmt.humidity(s.humidity))
                 if (key != SortKey.PRESSURE) add(Fmt.pressure(s.pressure))
                 if (stale) add("starszy " + Fmt.measured(s))

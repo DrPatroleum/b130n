@@ -24,11 +24,39 @@ data class Synop(
     val humidity: Double?,
     val rain: Double?,
     val pressure: Double?,
+    /** Minuta pomiaru (stacje automatyczne mierzą co 10 minut; synoptyczne zawsze :00). */
+    val minuteUtc: Int = 0,
+    /** true = opad to suma z ostatnich 10 minut (stacja automatyczna). */
+    val rain10min: Boolean = false,
+    /** Skąd ciśnienie, gdy stacja go nie mierzy: "Warszawa, 22 km". */
+    val pressureFrom: String? = null,
 ) {
     /** Czas pomiaru w strefie Europe/Warsaw. */
     fun localTime(): ZonedDateTime? = runCatching {
-        LocalDate.parse(date).atTime(hourUtc, 0).atZone(ZoneOffset.UTC).withZoneSameInstant(WARSAW)
+        LocalDate.parse(date).atTime(hourUtc, minuteUtc).atZone(ZoneOffset.UTC).withZoneSameInstant(WARSAW)
     }.getOrNull()
+
+    /** Stacja automatyczna ma 9-cyfrowy kod, synoptyczna 5-cyfrowy. */
+    val isAutomatic: Boolean get() = id.length == 9
+
+    fun toJson(): String = JSONObject().apply {
+        put("id", id); put("station", station); put("date", date); put("hour", hourUtc); put("minute", minuteUtc)
+        temp?.let { put("temp", it) }; windMs?.let { put("wind", it) }; windDir?.let { put("dir", it) }
+        humidity?.let { put("hum", it) }; rain?.let { put("rain", it) }; pressure?.let { put("p", it) }
+        put("rain10", rain10min); pressureFrom?.let { put("pFrom", it) }
+    }.toString()
+
+    companion object {
+        fun fromJson(json: String): Synop? = runCatching {
+            val o = JSONObject(json)
+            fun d(k: String) = if (o.has(k) && !o.isNull(k)) o.getDouble(k) else null
+            Synop(
+                o.getString("id"), o.getString("station"), o.getString("date"), o.getInt("hour"),
+                d("temp"), d("wind"), if (o.has("dir")) o.getInt("dir") else null, d("hum"), d("rain"), d("p"),
+                o.optInt("minute", 0), o.optBoolean("rain10", false), o.optString("pFrom").ifBlank { null },
+            )
+        }.getOrNull()
+    }
 }
 
 val WARSAW: ZoneId = ZoneId.of("Europe/Warsaw")
@@ -191,9 +219,10 @@ object Fmt {
     fun humidityWords(h: Double?) = h?.let { "wilgotność ${it.roundToInt()}%" } ?: "brak danych o wilgotności"
     fun pressure(p: Double?) = p?.let { "${it.roundToInt()} hPa" } ?: "– hPa"
     fun rain(r: Double?) = r?.let { "opad " + String.format(PL, "%.1f", it) + " mm" } ?: "opad –"
-    fun rainWords(r: Double?) = when {
+    fun rainWords(r: Double?, per10min: Boolean = false) = when {
         r == null -> "brak danych o opadzie"
         r <= 0.0 -> "bez opadów"
+        per10min -> "pada: " + String.format(PL, "%.1f", r) + " mm w 10 min"
         else -> "opad " + String.format(PL, "%.1f", r) + " mm"
     }
 

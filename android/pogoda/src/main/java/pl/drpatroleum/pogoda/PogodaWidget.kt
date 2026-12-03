@@ -15,6 +15,7 @@ import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
+import java.time.Duration
 import java.time.ZonedDateTime
 import kotlin.concurrent.thread
 
@@ -37,39 +38,94 @@ data class Snapshot(
 object Repo {
     private const val WEEK_MS = 7L * 24 * 3600 * 1000
 
-    /** Pobiera świeże dane i zapisuje je. Przy błędzie zwraca ostatnie zapisane. */
+    /** Pełna lista stacji automatycznych z ostatniego otwarcia apki (do rankingu). */
+    private fun meteoFile(ctx: Context) = java.io.File(ctx.filesDir, "meteo.json")
+
+    /**
+     * Pobiera świeże dane i zapisuje je. Przy błędzie zwraca ostatnie zapisane.
+     * foreground = apka otwarta: wtedy pobieramy też pełną listę stacji automatycznych (~0,5 MB).
+     * W tle (widget) tylko lista synoptycznych (~20 KB) i jedna stacja automatyczna (~1 KB).
+     */
     fun refresh(ctx: Context, foreground: Boolean = false): Snapshot {
         val p = Prefs(ctx)
         return try {
-            // jedno zapytanie daje wszystkie stacje: i "moją", i ranking, i "Polskę teraz"
-            val raw = Imgw.get("https://danepubliczne.imgw.pl/api/data/synop")
-            val all = Imgw.parseSynopList(raw)
-            p.synopAllJson = raw
+            val synRaw = Imgw.get("https://danepubliczne.imgw.pl/api/data/synop")
+            val synops = Imgw.parseSynopList(synRaw)
+            p.synopAllJson = synRaw
+            val now = ZonedDateTime.now(WARSAW)
 
-            if (p.autoLocation) runCatching { pickNearest(ctx, p, all, foreground) }
+            // lokalizacja telefonu (w tle tylko ze zgodą "zawsze")
+            if (p.autoLocation && (foreground || Locator.hasBackground(ctx))) Locator.update(ctx, allowFresh = true)
+            val moved = p.autoLocation && p.hasLocation &&
+                (p.pickLat == 0.0 || Gios.distanceKm(p.lat, p.lon, p.pickLat, p.pickLon) > 2.0)
 
-            val mine = all.firstOrNull { it.id == p.stationId } ?: Imgw.fetchSynop(p.stationId).first
-            p.synopJson = JSONObject().apply {
-                put("id_stacji", mine.id); put("stacja", mine.station); put("data_pomiaru", mine.date)
-                put("godzina_pomiaru", mine.hourUtc.toString())
-                put("temperatura", mine.temp?.toString() ?: JSONObject.NULL)
-                put("predkosc_wiatru", mine.windMs?.toString() ?: JSONObject.NULL)
-                put("kierunek_wiatru", mine.windDir?.toString() ?: JSONObject.NULL)
-                put("wilgotnosc_wzgledna", mine.humidity?.toString() ?: JSONObject.NULL)
-                put("suma_opadu", mine.rain?.toString() ?: JSONObject.NULL)
-                put("cisnienie", mine.pressure?.toString() ?: JSONObject.NULL)
-            }.toString()
-            val hist = History.merge(History.fromJson(p.history(mine.id)), History.point(mine), nowSec())
-            p.setHistory(mine.id, History.toJson(hist))
+            // pełna lista stacji automatycznych: przy otwartej apce, po przemieszczeniu albo raz w tygodniu
+            var meteoList: List<MeteoRec>? = null
+            var meteoRaw: String? = null
+            if (foreground || moved || p.meteoPointsJson == null || System.currentTimeMillis() - p.meteoPointsAt > WEEK_MS) {
+                runCatching {
+                    val raw = Imgw.get(Meteo.LIST_URL)
+                    val list = Meteo.parseList(raw)
+                    if (list.isNotEmpty()) {
+                        meteoRaw = raw
+                        meteoList = list
+                        p.meteoPointsJson = Meteo.pointsToJson(Meteo.points(list, now))
+                        p.meteoPointsAt = System.currentTimeMillis()
+                        val coords = StationCoords.fromMeteo(raw, synops.map { it.id })
+                        if (coords.isNotEmpty()) { p.coordsJson = StationCoords.toJson(coords); p.coordsAt = System.currentTimeMillis() }
+                        if (foreground) meteoFile(ctx).writeText(raw)
+                    }
+                }
+            }
 
-            // temperatura gruntu: duża lista stacji automatycznych (~0,5 MB), więc tylko przy otwartej apce
-            if (foreground) runCatching {
-                val meteo = Imgw.get("https://danepubliczne.imgw.pl/api/data/meteo")
-                val g = GroundTemp.of(meteo, mine.id, ZonedDateTime.now(WARSAW))
-                p.groundJson = g?.let {
+            // najbliższa stacja z aktualną temperaturą (automatyczna albo synoptyczna, bo te też są na liście)
+            if (p.autoLocation && p.hasLocation) {
+                val pts = meteoList?.let { Meteo.points(it, now) } ?: Meteo.pointsFromJson(p.meteoPointsJson)
+                Meteo.nearest(pts, p.lat, p.lon)?.let { (st, _) ->
+                    p.stationId = st.id
+                    p.stationName = st.name
+                    p.pickLat = p.lat
+                    p.pickLon = p.lon
+                }
+            }
+
+            val synopCoords = StationCoords.fromJson(p.coordsJson)
+            val points = Meteo.pointsFromJson(p.meteoPointsJson).associateBy { it.id }
+            var ground: Ground? = null
+            var mine: Synop
+            if (p.stationId.length == 9) {
+                // stacja automatyczna: z pełnej listy, jeśli ją mamy, inaczej pojedynczo (~1 KB)
+                val rec = meteoList?.firstOrNull { it.synop.id == p.stationId }
+                    ?: runCatching { Meteo.parseOne(Imgw.get(Meteo.oneUrl(p.stationId))) }.getOrNull()
+                val at = points[p.stationId]?.coord ?: rec?.coord
+                if (rec != null && Meteo.isFresh(rec.synop, now)) {
+                    mine = Meteo.withPressure(rec.synop, at, synops, synopCoords)
+                    ground = rec.ground
+                } else {
+                    // stacja przestała podawać temperaturę: najbliższa synoptyczna
+                    val near = at?.let { c ->
+                        synops.filter { it.temp != null && synopCoords[it.id] != null }
+                            .minByOrNull { Gios.distanceKm(c.lat, c.lon, synopCoords[it.id]!!.lat, synopCoords[it.id]!!.lon) }
+                    } ?: synops.first { it.id == Prefs.DEFAULT_STATION_ID }
+                    mine = near
+                    p.stationId = near.id
+                    p.stationName = near.station
+                }
+            } else {
+                mine = synops.firstOrNull { it.id == p.stationId } ?: Imgw.fetchSynop(p.stationId).first
+                // temperatura gruntu stacji synoptycznej z rekordu automatycznego (kod 35xx00NNN)
+                ground = meteoRaw?.let { GroundTemp.of(it, mine.id, now) }
+            }
+            p.synopJson = mine.toJson()
+            // dla stacji synoptycznej grunt znamy tylko z pełnej listy (przy otwartej apce): w tle nie kasujemy
+            if (ground != null || mine.isAutomatic || meteoRaw != null) {
+                p.groundJson = ground?.takeIf { Duration.between(it.time, now).toHours() < 3 }?.let {
                     JSONObject().apply { put("id", mine.id); put("t", it.temp); put("time", it.time.toString()) }.toString()
                 }
             }
+
+            val hist = History.merge(History.fromJson(p.history(mine.id)), History.point(mine), nowSec())
+            p.setHistory(mine.id, History.toJson(hist))
 
             try {
                 refreshAir(p)
@@ -78,31 +134,10 @@ object Repo {
                 p.airError = "GIOŚ: " + (e.message ?: e.javaClass.simpleName)
             }
             p.lastOk = System.currentTimeMillis()
-            cached(ctx)
+            cached(ctx, full = foreground)
         } catch (e: Exception) {
-            cached(ctx).copy(error = "brak połączenia z IMGW")
+            cached(ctx, full = foreground).copy(error = "brak połączenia z IMGW")
         }
-    }
-
-    /** Ustawia jako "moją" stację synoptyczną najbliższą telefonowi. */
-    private fun pickNearest(ctx: Context, p: Prefs, all: List<Synop>, foreground: Boolean) {
-        if (foreground || Locator.hasBackground(ctx)) Locator.update(ctx, allowFresh = true)
-        if (!p.hasLocation) return
-        if (p.coordsJson == null || System.currentTimeMillis() - p.coordsAt > WEEK_MS) {
-            val meteo = Imgw.get("https://danepubliczne.imgw.pl/api/data/meteo")
-            val coords = StationCoords.fromMeteo(meteo, all.map { it.id })
-            if (coords.isNotEmpty()) {
-                p.coordsJson = StationCoords.toJson(coords)
-                p.coordsAt = System.currentTimeMillis()
-            }
-        }
-        // tylko stacje, które mają aktualną temperaturę
-        val newest = all.mapNotNull { it.localTime() }.maxOrNull()
-        val usable = all.filter { it.temp != null && it.localTime() == newest }.map { it.id }.toSet()
-        val (id, _) = StationCoords.nearest(StationCoords.fromJson(p.coordsJson), p.lat, p.lon, usable) ?: return
-        val st = all.first { it.id == id }
-        p.stationId = st.id
-        p.stationName = st.station
     }
 
     /** Indeks z najbliższej stacji GIOŚ, która go ma (w promieniu 30 km od telefonu albo od Tarczyna). */
@@ -143,10 +178,17 @@ object Repo {
         }
     }
 
-    fun cached(ctx: Context): Snapshot {
+    /** full = z rankingiem wszystkich stacji (tylko w apce; widget tego nie potrzebuje). */
+    fun cached(ctx: Context, full: Boolean = false): Snapshot {
         val p = Prefs(ctx)
-        val synop = p.synopJson?.let { runCatching { Imgw.parseSynop(JSONObject(it)) }.getOrNull() }
-        val all = p.synopAllJson?.let { runCatching { Imgw.parseSynopList(it) }.getOrNull() } ?: emptyList()
+        val synop = p.synopJson?.let { Synop.fromJson(it) ?: runCatching { Imgw.parseSynop(JSONObject(it)) }.getOrNull() }
+        val synops = p.synopAllJson?.let { runCatching { Imgw.parseSynopList(it) }.getOrNull() } ?: emptyList()
+        // ranking: wszystkie stacje automatyczne z aktualnym pomiarem (lista z ostatniego otwarcia apki, do 3 h)
+        val file = meteoFile(ctx)
+        val all = if (full && file.exists() && System.currentTimeMillis() - file.lastModified() < 3 * 3600 * 1000) {
+            runCatching { Meteo.rankingList(Meteo.parseList(file.readText()), synops, ZonedDateTime.now(WARSAW)) }
+                .getOrNull()?.takeIf { it.isNotEmpty() } ?: synops
+        } else synops
         val air = p.airLine?.let {
             runCatching {
                 val o = JSONObject(it)
@@ -155,7 +197,8 @@ object Repo {
             }.getOrNull()
         }
         val hist = History.merge(History.fromJson(p.history(p.stationId)), null, nowSec())
-        val coord = StationCoords.fromJson(p.coordsJson)[p.stationId]
+        val coord = Meteo.pointsFromJson(p.meteoPointsJson).firstOrNull { it.id == p.stationId }?.coord
+            ?: StationCoords.fromJson(p.coordsJson)[p.stationId]
         val dist = if (p.autoLocation && p.hasLocation && coord != null) {
             Gios.distanceKm(p.lat, p.lon, coord.lat, coord.lon)
         } else null
@@ -172,6 +215,25 @@ object Repo {
     }
 
     fun nowSec() = System.currentTimeMillis() / 1000
+
+    /**
+     * Prognoza Open-Meteo dla danego miejsca. Pobiera nową, gdy zapisana ma ponad godzinę
+     * albo dotyczy miejsca oddalonego o ponad 5 km. Zwraca też zapisaną, gdy nie ma sieci.
+     */
+    fun forecast(ctx: Context, at: Coord, allowFetch: Boolean = true): Pair<Fc, Long>? {
+        val p = Prefs(ctx)
+        val saved = p.forecastJson?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val fresh = saved != null && System.currentTimeMillis() - p.forecastAt < 3600_000 &&
+            Gios.distanceKm(at.lat, at.lon, saved.getDouble("lat"), saved.getDouble("lon")) < 5.0
+        if (!fresh && allowFetch) runCatching {
+            val raw = Imgw.get(OpenMeteo.url(at.lat, at.lon))
+            OpenMeteo.parse(raw)  // tylko jeśli da się odczytać
+            p.forecastJson = JSONObject().apply { put("lat", at.lat); put("lon", at.lon); put("raw", raw) }.toString()
+            p.forecastAt = System.currentTimeMillis()
+        }
+        val fc = p.forecastJson?.let { runCatching { OpenMeteo.parse(JSONObject(it).getString("raw")) }.getOrNull() }
+        return fc?.let { it to p.forecastAt }
+    }
 }
 
 // ================================================================ widget 4×2
@@ -332,7 +394,7 @@ object Widgets {
         v.setTextViewText(R.id.wind, Fmt.windWords(syn?.windMs, syn?.windDir, short = !big))
         v.setTextViewText(R.id.pressure, pressureWithTrend(s))
         v.setTextViewText(R.id.humidity, Fmt.humidityWords(syn?.humidity))
-        v.setTextViewText(R.id.rain, Fmt.rainWords(syn?.rain))
+        v.setTextViewText(R.id.rain, Fmt.rainWords(syn?.rain, syn?.rain10min == true))
 
         val c = sunCoord(context, s)
         val ev = SunCalc.next(ZonedDateTime.now(WARSAW), c.lat, c.lon)

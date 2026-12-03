@@ -105,7 +105,10 @@ object PolandNow {
     /** Najzimniejsza i najcieplejsza stacja z najnowszego pomiaru. Platforma na Bałtyku pominięta. */
     fun extremes(all: List<Synop>): Pair<Synop, Synop>? {
         val newest = all.mapNotNull { it.localTime() }.maxOrNull() ?: return null
-        val cur = all.filter { it.temp != null && it.localTime() == newest && it.station != "Platforma" }
+        val cur = all.filter {
+            it.temp != null && it.station != "Platforma" &&
+                it.localTime()?.let { t -> !t.isBefore(newest.minusMinutes(30)) } == true
+        }
         if (cur.isEmpty()) return null
         return cur.minBy { it.temp!! } to cur.maxBy { it.temp!! }
     }
