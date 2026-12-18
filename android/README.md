@@ -1,4 +1,4 @@
-# Apki na Androida: Diety, Pogoda IMGW i Gdzie jestem
+# Apki na Androida: Diety, Pogoda IMGW, Gdzie jestem i Bieganie
 
 Kalkulator diet krajowych i zagranicznych z b130n w wersji na telefon.
 
@@ -97,3 +97,19 @@ Stacje i prognoza (od wersji 1.0.26):
 - temperatura przy gruncie tam, gdzie stacja ją mierzy (w apce),
 - prognoza z Open-Meteo (bez klucza, do użytku niekomercyjnego, CC BY 4.0) dla Twojej lokalizacji:
   jutro (z przebiegiem co 3 godziny), 3 dni, 7 dni.
+
+## Bieganie (moduł `bieganie/`)
+
+Dziennik biegów zamiast Excela. Każdy bieg wpisuje się w osobne pola: data (domyślnie dziś), godziny, minuty,
+sekundy, kilometry (z przecinkiem albo kropką) i kalorie aktywne z zegarka. Apka od razu pokazuje tempo.
+
+Na górze rok (strzałki przełączają lata) i podsumowanie: kilometry, łączny czas, spalone kilogramy
+(kcal / 7700, jak w arkuszu), liczba biegów, średni dystans, średnie tempo i suma kcal.
+Niżej lista biegów z danego roku, od najnowszego; dotknięcie biegu otwiera edycję i usuwanie.
+„Eksport CSV” udostępnia wszystkie biegi jako tekst (np. do maila albo na Dysk).
+
+Przy pierwszym uruchomieniu apka wczytuje historię z `Bieganie.xlsx` (`assets/historia.csv`, arkusze 2024–2026).
+Tamte biegi nie mają dat, więc na liście są jako „Bieg nr N”; datę można im dopisać w edycji.
+Dane leżą tylko w telefonie (plik `biegi.json` w pamięci apki), bez internetu i bez uprawnień.
+
+Pobieranie: Releases, wydanie „Bieganie na Androida (najnowsza wersja)”, plik `Bieganie.apk`.
